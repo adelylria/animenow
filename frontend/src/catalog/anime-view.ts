@@ -1,0 +1,146 @@
+import { mountGuides } from '../episodes/guides'
+import { episodeIndexSource } from '../playback/episode-index'
+import { mountEpisodeIndex } from '../playback/index-view'
+import { mountIndexedWatch } from '../playback/indexed-watch'
+import type { PlayerPreference } from '../playback/watch'
+import { byID, button } from '../shared/dom'
+import { t } from '../shared/i18n'
+import { getAnime, type Anime } from './catalog'
+import { isJKAnimeID } from './identity'
+import { mountIntroduction } from './introduction'
+import { readRoute, routeHash, WatchGroup, type CatalogRoute, type WatchTarget } from './routes'
+import { renderDetail, renderSpanishSynopsis } from './views'
+
+interface OpenAnime {
+  id: string
+  lifetime: AbortController
+  data: Promise<Anime>
+  published: ReturnType<typeof episodeIndexSource>
+  detailReady?: Promise<void>
+  preference: PlayerPreference
+}
+
+function renderAnimePage(state: OpenAnime, anime: Anime, detailRoute: CatalogRoute, watch: WatchTarget | undefined,
+  signal: AbortSignal, initialEpisode?: string) {
+  const { id, lifetime } = state
+  const indexOptions = { ...state.published, href: (number: string) =>
+    routeHash({ ...detailRoute, watch: { number, group: watch?.group ?? WatchGroup.Published } }) }
+  if (!watch) {
+    document.title = anime.title + ' · animenow'
+    if (state.detailReady) return state.detailReady
+    renderDetail(anime)
+    byID('episode-index').hidden = false
+    const fromJKAnime = isJKAnimeID(id)
+    if (!fromJKAnime) {
+      mountIntroduction(id, lifetime.signal)
+      mountGuides(id, lifetime.signal)
+    }
+    state.detailReady = mountEpisodeIndex(byID('episode-index'), {
+      ...indexOptions, initialEpisode, onSynopsis: fromJKAnime ? undefined : renderSpanishSynopsis,
+    }, lifetime.signal).ready
+    return state.detailReady
+  }
+  const { markCurrentWatched } = mountEpisodeIndex(byID('watch-index'), { ...indexOptions, compact: true, current: watch.number }, signal)
+  const requestedGroup = watch.group === WatchGroup.Published ? undefined : watch.group
+  mountIndexedWatch(anime, watch.number, signal, state.preference, markCurrentWatched, requestedGroup)
+}
+
+function restoreAnimeFocus(heading: HTMLElement, onDetail: boolean) {
+  const state = history.state
+  const episode = onDetail && state?.focusEpisode ? [...document.querySelectorAll<HTMLAnchorElement>('#episode-index a')]
+    .find(link => link.hash === state.focusEpisode &&
+      (state.focusLatest === undefined || state.focusLatest === link.matches('.index-latest'))) : undefined
+  const target = episode ?? heading
+  target.focus({ preventScroll: true })
+  scrollTo(0, state?.scroll ?? 0)
+  if (!episode) return
+  if (state.viewWidth !== innerWidth || state.viewHeight !== innerHeight) {
+    episode.scrollIntoView({ block: 'nearest' })
+  } else if (typeof state.episodeTop === 'number') {
+    // Other sources can add sections above the selected row while watching.
+    scrollBy(0, episode.getBoundingClientRect().top - state.episodeTop)
+  }
+}
+
+function episodeToRestore(restore: boolean, watch?: WatchTarget) {
+  const hash = history.state?.focusEpisode
+  if (!restore || watch || typeof hash !== 'string') return
+  return readRoute(hash).watch?.number
+}
+
+function prepareAnimeView(watch?: WatchTarget) {
+  const heading = byID(watch ? 'watch-title' : 'anime-title')
+  const status = byID(watch ? 'watch-message' : 'detail-status')
+  if (watch) {
+    byID('watch-anime').textContent = ''
+    byID('watch-episode-title').textContent = ''
+    byID('watch-group').textContent = ''
+    byID('watch-index').replaceChildren()
+    byID('watch-versions').replaceChildren()
+    byID('watch-versions').hidden = true
+    byID('watch-index-status').hidden = true
+    byID('watch-options').replaceChildren()
+    byID('watch-idle').querySelector('img')?.remove()
+    byID('playback-feedback').textContent = ''
+    heading.textContent = t('Episodio ', 'Episodi ') + watch.number
+    status.textContent = t('Cargando el episodio…', 'S’està carregant l’episodi…')
+  }
+  return { heading, status }
+}
+
+export function animeViews(fromCatalog: (id: string) => Anime | undefined, retry: () => void) {
+  let current: OpenAnime | undefined
+
+  function leave() {
+    current?.lifetime.abort()
+    current = undefined
+  }
+
+  async function show(route: CatalogRoute, id: string, signal: AbortSignal, restore: boolean) {
+    const watch = route.watch
+    const detailRoute = { ...route, watch: undefined }
+    const fresh = current?.id !== id
+    if (fresh) {
+      leave()
+      byID('episode-index').replaceChildren()
+      byID('episode-index').hidden = true
+      byID('detail-status').hidden = true
+      const guides = byID<HTMLDetailsElement>('episodes')
+      guides.hidden = true
+      guides.open = false
+      byID('intro-es').hidden = true
+      renderDetail(undefined)
+    }
+    const { heading, status } = prepareAnimeView(watch)
+    if (!/^[1-9]\d*$/.test(id) && !isJKAnimeID(id)) {
+      heading.textContent = t('Ficha no encontrada', 'No s’ha trobat la fitxa')
+      document.title = heading.textContent + ' · animenow'
+      status.textContent = ''
+      if (restore) restoreAnimeFocus(heading, false)
+      return
+    }
+    try {
+      if (!current) {
+        const lifetime = new AbortController()
+        const card = fromCatalog(id)
+        current = { id, lifetime, data: card ? Promise.resolve(card) : getAnime(id, lifetime.signal),
+          published: episodeIndexSource(id, lifetime.signal), preference: {} }
+      }
+      const state = current
+      const anime = await state.data
+      if (signal.aborted) return
+      const initialEpisode = episodeToRestore(restore, watch)
+      const detailReady = renderAnimePage(state, anime, detailRoute, watch, signal, initialEpisode)
+      if (initialEpisode) await detailReady
+    } catch {
+      if (signal.aborted) return
+      leave()
+      document.title = t('Ficha no disponible', 'Fitxa no disponible') + ' · animenow'
+      heading.textContent = t('No se pudo cargar la ficha.', 'No s’ha pogut carregar la fitxa.')
+      status.replaceChildren(button(t('Reintentar', 'Torna-ho a provar'), retry))
+      status.hidden = false
+    }
+    if (restore && !signal.aborted) restoreAnimeFocus(heading, !watch)
+  }
+  return { show, leave }
+}

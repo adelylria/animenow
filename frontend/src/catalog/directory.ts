@@ -1,0 +1,80 @@
+import { byID } from '../shared/dom'
+import { t } from '../shared/i18n'
+import { loadPublishedCounts } from './published-counts'
+import { getCatalog, pageSize, type CatalogPage } from './catalog'
+import { routeHash, type CatalogRoute } from './routes'
+import { renderResults, showStatus } from './views'
+
+export function catalogDirectory(navigate: (restore?: boolean) => void, cancelRequest: () => void) {
+  const search = byID<HTMLInputElement>('search')
+  const directory = byID('directory')
+  let typing: ReturnType<typeof setTimeout> | undefined
+  let previousPage: { data: CatalogPage; expires: number } | undefined
+
+  function focusView() {
+    const state = history.state
+    const cards = directory.querySelectorAll<HTMLAnchorElement>('.anime-card')
+    const card = [...cards].find(link => link.dataset.id === state?.focusID)
+    const target = card ?? byID('catalog-title')
+    target.focus({ preventScroll: true })
+    window.scrollTo(0, state?.scroll ?? 0)
+    // A resize or zoom can move the selected card to a different grid row.
+    if (card && (state.viewWidth !== innerWidth || state.viewHeight !== innerHeight)) {
+      card.scrollIntoView({ block: 'nearest' })
+    }
+  }
+
+  async function openList(route: CatalogRoute, signal: AbortSignal, restore: boolean) {
+    document.title = t('Directorio de anime', 'Directori d’anime') + ' · animenow'
+    search.value = route.query
+    byID('catalog-order').textContent = route.query ? t('Resultados de búsqueda', 'Resultats de la cerca') : t('Estrenos recientes', 'Estrenes recents')
+    byID('catalog-grid').replaceChildren()
+    byID('pagination').hidden = true
+    byID('catalog-status').hidden = true
+    byID('current-page').textContent = ''
+    byID('catalog-count').textContent = route.query ? t('Buscando…', 'S’està cercant…') : t('Cargando catálogo…', 'S’està carregant el catàleg…')
+    try {
+      const result = await getCatalog(route.query, route.page, signal)
+      if (signal.aborted) return
+      const last = Math.max(1, Math.ceil(result.total / pageSize))
+      if (result.total >= 0 && route.page > last) {
+        history.replaceState(null, '', routeHash({ ...route, page: last }))
+        navigate(restore)
+        return
+      }
+      previousPage = { data: result, expires: Date.now() + 60_000 }
+      const cards = renderResults(result, route, () => {
+        history.replaceState(null, '', routeHash({ query: '', page: 1 }))
+        navigate(false)
+        search.focus()
+      })
+      loadPublishedCounts(cards, signal)
+      if (restore) focusView()
+    } catch {
+      if (signal.aborted) return
+      byID('catalog-count').textContent = ''
+      showStatus(t('No se pudo cargar el catálogo.', 'No s’ha pogut carregar el catàleg.'), t('Reintentar', 'Torna-ho a provar'), () => navigate(false))
+    }
+  }
+
+  search.addEventListener('input', () => {
+    clearTimeout(typing)
+    cancelRequest()
+    const route = { query: search.value, page: 1 }
+    history.replaceState(null, '', routeHash(route))
+    byID('catalog-count').textContent = t('Buscando…', 'S’està cercant…')
+    byID('catalog-order').textContent = route.query ? t('Resultados de búsqueda', 'Resultats de la cerca') : t('Estrenos recientes', 'Estrenes recents')
+    byID('catalog-grid').replaceChildren()
+    byID('pagination').hidden = true
+    byID('catalog-status').hidden = true
+    byID('current-page').textContent = ''
+    typing = setTimeout(() => navigate(false), 350)
+  })
+
+  return {
+    show: openList,
+    cancelTyping: () => clearTimeout(typing),
+    find: (id: string) => previousPage && previousPage.expires > Date.now()
+      ? previousPage.data.entries.find(entry => entry.id === id) : undefined,
+  }
+}

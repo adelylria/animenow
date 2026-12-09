@@ -1,0 +1,144 @@
+:root {
+  color-scheme: dark;
+  background-color: #141517;
+}
+
+:root:has(> body > .launch) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+/* Once mounted, the catalogue lays out at its final scrollable width. The
+   splash extends across the reserved gutter until the fade is complete. */
+:root:has(> body > .launch.uses-page-gutter) {
+  scrollbar-gutter: stable;
+}
+
+.launch.uses-page-gutter { width: calc(100% + var(--launch-gutter, 0px)); }
+
+.launch {
+  --launch-beat: 2400ms;
+  --launch-motion: paused;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  container-type: size;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 42%, #30271f 0, #1d1b19 38%, transparent 68%),
+    #141517;
+  color: #fff0d6;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-synthesis: none;
+  transition: opacity 240ms ease-out;
+}
+.launch.is-animating { --launch-motion: running; }
+.launch.is-leaving { opacity: 0; pointer-events: none; }
+.launch::before, .launch::after { content: ""; position: absolute; pointer-events: none; z-index: -1; }
+.launch::before {
+  inset: clamp(12px, 3.6cqmin, 36px);
+  --rule: linear-gradient(#bd7755, #bd7755);
+  background:
+    var(--rule) left top / 24px 1px, var(--rule) left top / 1px 24px,
+    var(--rule) right top / 24px 1px, var(--rule) right top / 1px 24px,
+    var(--rule) left bottom / 24px 1px, var(--rule) left bottom / 1px 24px,
+    var(--rule) right bottom / 24px 1px, var(--rule) right bottom / 1px 24px;
+  background-repeat: no-repeat;
+}
+.launch::after {
+  inset: 0;
+  background: radial-gradient(circle, #f8d7b21f 1px, transparent 1.4px) 0 0 / 6px 6px;
+  mask-image: linear-gradient(137deg, #0008, transparent 26%, transparent 72%, #0009);
+}
+.launch-lockup {
+  display: grid;
+  justify-items: center;
+  padding: 18px;
+  text-align: center;
+}
+.launch-emblem {
+  position: relative;
+  width: clamp(72px, 26cqmin, 186px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  margin-bottom: clamp(13px, 3.2cqmin, 26px);
+}
+.launch-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background: repeating-linear-gradient(-15deg, transparent 0 5px, #5e251a38 5px 6px), #f26942;
+  transform: translate(3%, 2%);
+}
+.launch-ring {
+  position: absolute;
+  inset: -4%;
+  border: 1px solid #ffc3903f;
+  border-inline-color: transparent;
+  border-radius: 50%;
+  transform: rotate(-20deg);
+  animation: launch-orbit calc(3 * var(--launch-beat)) linear infinite;
+  animation-play-state: var(--launch-motion);
+}
+.launch-cat {
+  position: relative;
+  display: block;
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+  transform-origin: 50% 86%;
+  filter: drop-shadow(0 5px 0 #100e0c65);
+  animation: launch-hop var(--launch-beat) ease-in-out infinite;
+  animation-play-state: var(--launch-motion);
+}
+.launch-signature {
+  color: #ff9167;
+  font: 800 clamp(10px, 2cqmin, 15px)/1.3 "Yu Gothic", Meiryo, sans-serif;
+  letter-spacing: .3em;
+  padding-left: .3em;
+}
+.launch-wordmark {
+  font: italic 900 clamp(38px, 10.6cqmin, 82px)/1.05 Inter, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -.075em;
+  padding-right: .11em;
+}
+.launch-wordmark span { color: #ff8156; }
+.launch-track {
+  position: relative;
+  width: clamp(46px, 11cqmin, 78px);
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  margin-top: clamp(11px, 3cqmin, 25px);
+  background: #574237;
+}
+.launch-track::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: #ff895c;
+  animation: launch-sweep var(--launch-beat) cubic-bezier(.45, .16, .55, .84) infinite;
+  animation-play-state: var(--launch-motion);
+}
+@keyframes launch-orbit { to { transform: rotate(340deg); } }
+@keyframes launch-sweep {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(150%); }
+}
+@keyframes launch-hop {
+  0%, 62%, 100% { transform: rotate(-4deg); }
+  22% { transform: translateY(-5%) rotate(2deg); }
+  39% { transform: translateY(1%) rotate(-5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch, .launch-cat, .launch-ring, .launch-track::before { animation: none; transition: none; }
+  .launch-track { background: #d18462; }
+  .launch-track::before { display: none; }
+}

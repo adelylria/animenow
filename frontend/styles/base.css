@@ -1,0 +1,160 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-synthesis: none;
+  background: #161617;
+  color: #fcf4e7;
+  --accent: #ff946b;
+  --muted: #b5ada4;
+  --surface: #222122;
+  --line: #3a3837;
+  --gutter: clamp(18px, 4vw, 4rem);
+  --masthead-height: 69px;
+  --scroll-inset: clamp(12px, 3vh, 24px);
+  --page-end: clamp(40px, 7vh, 80px);
+  scrollbar-gutter: stable;
+  scroll-padding-block: calc(var(--masthead-height) + var(--scroll-inset)) var(--scroll-inset);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; line-height: 1.45; }
+h1, h2, p { margin: 0; }
+button, input { font: inherit; }
+a { color: inherit; text-decoration: none; }
+button { cursor: pointer; }
+.view-status { display: block; }
+.control-group { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+[hidden] { display: none !important; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+h1[tabindex="-1"]:focus { outline: none; }
+
+.shell {
+  max-width: calc(1500px + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+main.shell { padding-block-end: var(--page-end); }
+
+.masthead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--line);
+  background: #1b1a1b;
+}
+
+.masthead-inner {
+  min-height: calc(var(--masthead-height) - 1px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-block: 12px;
+}
+
+.brand { display: inline-flex; align-items: center; gap: 9px; border-radius: 6px; }
+.brand-cat { display: block; width: 44px; height: 44px; object-fit: contain; }
+.brand-type { display: grid; justify-items: start; gap: 1px; }
+.brand-jp { color: var(--accent); font: 800 10px/1.1 "Yu Gothic", Meiryo, sans-serif; letter-spacing: .24em; }
+.brand-name { color: #fff0d6; font-size: 30px; line-height: 1; font-style: italic; font-weight: 900; letter-spacing: -.075em; padding-right: .11em; }
+.brand-name span { color: #ff8156; }
+.brand:hover .brand-cat { transform: rotate(-5deg); }
+
+.locale-picker { display: flex; gap: 4px; }
+.locale-picker button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #222122;
+  color: #ddd4cc;
+  font-size: .73rem;
+  font-weight: 650;
+}
+.locale-picker button:hover { border-color: #b4826f; background: #342823; }
+.locale-picker button[aria-pressed="true"] { border-color: var(--accent); background: #3a2a23; color: #fff0d6; }
+.locale-flag { width: 21px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px #0005; }
+.flag-es { background: linear-gradient(#a8192b 25%, #f5c232 25% 75%, #a8192b 75%); }
+.flag-ca { background: repeating-linear-gradient(#ffce36 0 11.11%, #c51e31 11.11% 22.22%); }
+
+h1 {
+  font-size: clamp(2.4rem, 4.4vw, 4.1rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -.055em;
+  overflow-wrap: anywhere;
+}
+
+.cover {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: linear-gradient(140deg, #343941, #292b2e 57%, #423832);
+}
+
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid #ffffff17;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.cover img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover-fallback {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  font-size: .8rem;
+  color: #d3cfcb;
+}
+
+.cover:has(img) .cover-fallback { display: none; }
+
+.cover-fallback::before {
+  content: "";
+  width: 25px;
+  height: 34px;
+  border: 1px solid #aaa49d;
+  border-radius: 3px;
+  transform: rotate(-8deg);
+  box-shadow: 4px 3px 0 -1px #353536, 4px 3px 0 0 #706d69;
+}
+
+@media (max-width: 560px) {
+  :root { --masthead-height: 61px; }
+  .brand-cat { width: 36px; height: 36px; }
+  .brand-name { font-size: 26px; }
+  h1 { font-size: clamp(1.95rem, 7.5vw, 2.4rem); text-wrap: balance; }
+}
+@media (max-width: 365px) {
+  :root { --masthead-height: 55px; }
+  .masthead-inner { gap: 8px; padding-block: 9px; }
+  .brand { gap: 6px; }
+  .brand-cat { width: 32px; height: 32px; }
+  .brand-name { font-size: 23px; }
+  .locale-picker button { gap: 4px; min-height: 32px; padding-inline: 5px; }
+  .locale-flag { width: 18px; height: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .brand:hover .brand-cat { transform: none; } }

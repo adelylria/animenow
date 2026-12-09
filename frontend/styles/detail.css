@@ -1,0 +1,127 @@
+#detail, #watch {
+  --section-gap: clamp(30px, 3.8vw, 54px);
+  --section-padding: clamp(18px, 2vw, 28px);
+  padding-block-start: clamp(14px, 1.6vw, 24px);
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  padding-block: 6px;
+  color: var(--muted);
+  font-size: .91rem;
+  overflow-wrap: anywhere;
+}
+.back-link [aria-hidden] { flex: none; color: var(--accent); font-size: 1.2rem; }
+.back-link:hover { color: var(--accent); }
+.watch-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; }
+
+.detail-body {
+  display: grid;
+  grid-template-columns: minmax(7rem, min(20%, 14rem)) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 3.6vw, 58px);
+  margin-block-start: clamp(12px, 1.2vw, 18px);
+  padding: clamp(18px, 2.6vw, 38px);
+  border: 1px solid #49403a;
+  border-radius: 14px;
+  background: linear-gradient(118deg, #332922 0%, #272321 31%, #222122 73%);
+}
+
+#detail-cover { min-width: 0; }
+#detail-cover .cover { border-radius: 6px; background: #191818; box-shadow: 0 5px 16px #100c0a55; }
+#detail-cover img { object-fit: contain; }
+.detail-copy { min-width: 0; align-self: center; overflow-wrap: anywhere; }
+.detail-copy:only-child, #detail-cover[hidden] + .detail-copy { grid-column: 1 / -1; }
+.detail-copy h1 { color: #fff2dd; font-size: clamp(2rem, 3.5vw, 3.8rem); line-height: 1.05; }
+#anime-meta:not(:empty), .watch-anime {
+  display: flex;
+  align-items: baseline;
+  gap: .55rem;
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-size: .89rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+#anime-meta:not(:empty)::before, .watch-anime:not(:empty)::before {
+  content: "";
+  width: 15px;
+  height: 3px;
+  flex: none;
+  align-self: center;
+  background: #ff8255;
+  transform: skewX(-16deg);
+}
+
+#anime-description:not(:empty) {
+  margin-top: clamp(12px, 1.5vw, 20px);
+  max-width: 78ch;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: #ded7ce;
+  font-size: clamp(.94rem, 1.14vw, 1.05rem);
+  line-height: 1.63;
+}
+
+.subtle-action {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: .88rem;
+  text-decoration: underline;
+  text-underline-offset: .21em;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+#intro-es { margin-top: 10px; }
+.intro-content { max-width: 78ch; color: #d3ccc2; line-height: 1.6; }
+.intro-content h2 { font-size: 1.1rem; margin-bottom: 6px; }
+.source-credit, #episode-credit { color: var(--muted); font-size: .8rem; }
+.source-credit:not(:empty), #episode-credit:not(:empty) { margin-top: 9px; }
+.source-credit a, #episode-credit a { text-decoration: underline; text-underline-offset: .19em; }
+
+#episodes {
+  margin-block-start: var(--section-gap);
+  padding-block-start: var(--section-padding);
+  border-block-start: 1px solid var(--line);
+}
+
+#episode-guides-toggle {
+  width: fit-content;
+  max-width: 100%;
+  padding-block: .4rem;
+  cursor: pointer;
+  color: #fff2dd;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+#episode-guides-toggle::marker { color: var(--accent); }
+#episode-guides-toggle:hover { color: var(--accent); }
+
+@media (max-width: 620px) {
+  #detail, #watch {
+    --section-gap: clamp(24px, 5vw, 32px);
+    --section-padding: 14px;
+  }
+  .detail-body {
+    grid-template-columns: clamp(64px, 22%, 112px) minmax(0, 1fr);
+    gap: 8px clamp(14px, 3vw, 20px);
+    padding: var(--section-padding);
+    overflow-wrap: anywhere;
+  }
+  #detail-cover { grid-column: 1; grid-row: 1 / 3; }
+  .detail-copy { display: contents; }
+  .detail-copy > * { grid-column: 1 / -1; min-width: 0; }
+  #detail-cover:not([hidden]) + .detail-copy :is(#anime-meta, h1) { grid-column: 2; }
+  #anime-meta:not(:empty) { align-self: end; margin: 0; }
+  .detail-copy h1 { align-self: start; font-size: clamp(1.65rem, 6vw, 2.2rem); }
+  #anime-meta:empty, #anime-description:empty { display: none; }
+}

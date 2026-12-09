@@ -1,0 +1,80 @@
+#source-picker { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.guide-button, .page-step, #episode-jump input {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: #eee9e4;
+  background: var(--surface);
+}
+
+.guide-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 7px 14px;
+  overflow-wrap: anywhere;
+  font-size: .88rem;
+  font-weight: 580;
+}
+
+.guide-button[aria-pressed=true] { color: #241811; border-color: var(--accent); background: var(--accent); }
+.guide-button:hover, .page-step:hover:enabled { border-color: var(--accent); }
+.guide-button[data-state=error]::after {
+  content: "!";
+  display: grid;
+  place-items: center;
+  font-size: .65rem;
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: #2a1b16;
+  background: #eab683;
+}
+
+#source-status { margin-bottom: 12px; color: var(--muted); font-size: .9rem; }
+.episode-guide { max-width: 1000px; overflow-wrap: anywhere; }
+#episode-summary { margin: 16px 0; color: #c9c4c0; font-size: .9rem; }
+#episode-actions .text-action { margin: 0 0 12px; }
+.episode-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.episode-pages span { font-size: .86rem; font-variant-numeric: tabular-nums; }
+.page-step { min-height: 38px; min-width: 38px; max-width: 100%; padding: 6px 10px; overflow-wrap: anywhere; }
+.page-step:disabled { opacity: .43; cursor: default; }
+#episode-jump { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+#episode-jump input { width: 65px; height: 38px; padding-inline: 8px; }
+#episode-list { margin: 0; padding: 0; list-style: none; }
+#episode-list:not(:empty) {
+  padding: 6px var(--section-padding);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.episode-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  gap: clamp(12px, 2.3vw, 32px);
+  min-height: 52px;
+  padding-block: 12px;
+  line-height: 1.45;
+}
+.episode-row + .episode-row { border-top: 1px solid var(--line); }
+
+.episode-number { font-weight: 650; color: #f0bfac; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.episode-number small { display: block; color: var(--muted); font-size: .72rem; font-weight: 400; }
+.episode-text { min-width: 0; }
+.episode-title { overflow-wrap: anywhere; }
+.episode-kind, .episode-date { font-size: .8rem; color: var(--muted); }
+.episode-kind { display: block; margin-top: 2px; }
+.episode-date { text-align: end; overflow-wrap: anywhere; }
+#episode-credit h3 { margin: 18px 0 8px; font-size: .85rem; }
+.tmdb-logo { width: 75px; max-height: 34px; margin-bottom: 5px; object-fit: contain; }
+
+@media (max-width: 560px) {
+  #source-picker { gap: 6px; margin-block: 12px; }
+  .episode-pages { gap: 6px 8px; }
+  .episode-row { grid-template-columns: minmax(0, 4.75rem) minmax(0, 1fr); column-gap: 12px; row-gap: 4px; }
+  .episode-date { grid-column: 2; text-align: start; }
+  .guide-button { padding-inline: 10px; }
+}

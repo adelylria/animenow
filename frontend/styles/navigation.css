@@ -1,0 +1,87 @@
+.app-layout {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  min-height: calc(100dvh - var(--masthead-height));
+}
+.app-layout > main { width: 100%; min-width: 0; }
+.primary-nav {
+  background: #1b1a1b;
+  border-inline-end: 1px solid var(--line);
+}
+.primary-links {
+  position: sticky;
+  top: var(--masthead-height);
+  display: grid;
+  max-block-size: calc(100dvh - var(--masthead-height));
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 6px;
+  padding: 18px 7px;
+}
+.primary-links a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 65px;
+  min-width: 0;
+  padding: 8px 4px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: .79rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+}
+.primary-links a span:last-child { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.primary-links a:hover { background: var(--surface); color: #fff3da; }
+.primary-links a[aria-current] { background: #352922; color: var(--accent); }
+.nav-icon { display: block; position: relative; width: 20px; height: 20px; flex: none; }
+.icon-home::before, .icon-home::after, .icon-directory::before, .icon-clock::before {
+  content: "";
+  position: absolute;
+}
+.icon-home::before {
+  width: 12px; height: 12px; top: 2px; left: 4px;
+  transform: rotate(45deg);
+  border: solid currentColor; border-width: 2px 0 0 2px;
+}
+.icon-home::after {
+  inset: 9px 3px 1px;
+  border: solid currentColor; border-width: 0 2px 2px;
+  border-radius: 0 0 2px 2px;
+}
+.icon-directory::before {
+  width: 7px; height: 7px; left: 2px; top: 2px;
+  border-radius: 1px; background: currentColor;
+  box-shadow: 9px 0, 0 9px, 9px 9px;
+}
+.icon-clock { border: 2px solid currentColor; border-radius: 50%; }
+.icon-clock::before { left: 7px; top: 3px; width: 5px; height: 6px; border: solid currentColor; border-width: 0 0 2px 2px; }
+.icon-settings::before { content: "\2699\fe0e"; display: block; font: 21px/20px "Segoe UI Symbol", system-ui, sans-serif; text-align: center; }
+
+@media (max-width: 64rem) {
+  .app-layout { display: block; }
+  .primary-nav { border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .primary-links {
+    position: static;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-block-size: none;
+    overflow: visible;
+    padding: 5px var(--gutter);
+  }
+  .primary-links a { flex-direction: row; gap: 7px; min-height: 44px; }
+  .nav-icon { transform: scale(.85); }
+}
+
+@media (max-width: 34rem) {
+  .primary-links { gap: 2px; padding-inline: min(12px, var(--gutter)); }
+  .primary-links a {
+    flex-direction: column;
+    min-height: 51px;
+    gap: 3px;
+    padding-inline: 2px;
+    font-size: clamp(.65rem, 3.55vw, .74rem);
+  }
+}

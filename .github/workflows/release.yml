@@ -1,0 +1,100 @@
+name: Release de animenow
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  package:
+    name: Empaquetar ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-amd64
+            runner: windows-2025
+            asset: animenow-windows-amd64.exe
+          - platform: macos-arm64
+            runner: macos-15
+            asset: animenow-macos-arm64.zip
+          - platform: macos-amd64
+            runner: macos-15-intel
+            asset: animenow-macos-amd64.zip
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Instalar pnpm
+        shell: bash
+        run: |
+          npm install --global "$(node -p 'require("./frontend/package.json").packageManager')"
+          prefix="$(npm prefix --global)"
+          if [[ "$RUNNER_OS" != Windows ]]; then
+            prefix="$prefix/bin"
+          fi
+          printf '%s\n' "$prefix" >> "$GITHUB_PATH"
+
+      - name: Preparar herramientas para Windows
+        if: runner.os == 'Windows'
+        id: msys2
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Empaquetar para Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MSYS2_DIRECTORY: ${{ steps.msys2.outputs.msys2-location }}
+          CGO_ENABLED: '0'
+        run: |
+          $env:PATH = (Join-Path $env:MSYS2_DIRECTORY 'ucrt64/bin') + ';' + $env:PATH
+          ./scripts/build-windows.ps1 -Version $env:GITHUB_REF_NAME
+      - name: Empaquetar para macOS
+        if: runner.os == 'macOS'
+        run: sh scripts/build-macos.sh "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: animenow-${{ matrix.platform }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publicar GitHub Release
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: animenow-*
+          path: release
+          merge-multiple: true
+      - name: Publicar los tres paquetes
+        shell: bash
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=(animenow-windows-amd64.exe animenow-macos-arm64.zip animenow-macos-amd64.zip)
+          sha256sum "${assets[@]}" > checksums.txt
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" checksums.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "animenow $GITHUB_REF_NAME" --generate-notes

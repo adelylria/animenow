@@ -1,0 +1,57 @@
+# Dependencias y compilaciones locales
+/frontend/node_modules/
+.pnpm-store/
+/frontend/dist/
+/dist/
+/bin/
+/animenow
+/animenow.exe
+*.syso
+
+# Pruebas, informes e índices locales
+/.testdata/
+/verificacion/
+/.scannerwork/
+/.sonar/
+/.codegraph/
+/coverage/
+/frontend/coverage/
+/coverage.out
+*.log
+
+# Comprobaciones locales de escritorio y Sonar
+/Makefile.local
+/sonar-project.properties
+/scripts/test-*.mjs
+/scripts/webview-cdp.mjs
+/frontend/tests/report-coverage.mjs
+
+# Documentación de trabajo local
+/docs/
+/FUENTES.md
+
+# Credenciales y datos locales del usuario
+.env
+.env.*
+!.env.example
+!.env.*.example
+.envrc
+*.dpapi
+*.key
+*.pem
+*.pfx
+*.p12
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+/preferences.json
+/biblioteca.json
+/episode-counts-v2.json
+
+# Archivos del editor y del sistema
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,207 @@
+.directory-head {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(14px, 1.65vw, 24px);
+  margin-top: clamp(14px, 2vw, 28px);
+  padding: clamp(22px, 3.3vw, 46px);
+  border: 1px solid #55463c;
+  border-radius: 14px;
+  background: #222021;
+}
+.directory-art {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 43%;
+}
+.directory-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #191819f2 4%, #191819db 29%, #17171961 57%, transparent 76%);
+}
+.directory-head h1 { font-size: clamp(2.15rem, 4.4vw, 4.25rem); color: #fff3da; }
+.directory-head h1 em { color: #ff946b; font-weight: 750; }
+
+.search-box {
+  width: min(100%, 24rem);
+  min-height: 2.875rem;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: .45rem 1rem;
+  border: 1px solid #fff3de;
+  border-radius: 7px;
+  background: #fff2dc;
+  color: #272321;
+}
+
+.search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px #19191b, 0 0 0 4px var(--accent);
+}
+
+.search-box input {
+  min-width: 0;
+  flex: 1;
+  min-height: 1.75rem;
+  padding: 0;
+  color: inherit;
+  color-scheme: light;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: .94rem;
+}
+
+.search-box input::placeholder { opacity: 1; color: #625448; }
+.magnifier {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 2px;
+  border: 1.7px solid #53463a;
+  border-radius: 50%;
+}
+
+.magnifier::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 2px;
+  right: -5px;
+  bottom: -2px;
+  transform: rotate(45deg);
+  background: #53463a;
+  border-radius: 1px;
+}
+
+.list-meta {
+  padding-block: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem 1rem;
+  color: var(--muted);
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#catalog-count { color: #e5dfd9; font-weight: 600; }
+.catalog-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+#catalog-order { margin: 0; font-size: clamp(1.05rem, 1.5vw, 1.3rem); color: #fff3da; letter-spacing: -.025em; }
+
+.catalog-card { position: relative; }
+.anime-episode-count {
+  position: absolute;
+  inset: .45rem .45rem auto auto;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: max-content;
+  min-width: 2.65rem;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: .2rem .32rem;
+  border: 1px solid #ffc8a7;
+  border-radius: 50%;
+  background: #2b2021;
+  color: #fff2dd;
+  box-shadow: 0 1px 5px #0009;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.anime-episode-number { font-weight: 750; font-size: .96rem; }
+.anime-episode-unit { margin-top: .13rem; color: #ffc19c; font-size: .56rem; font-weight: 700; letter-spacing: .06em; }
+.anime-episode-count[data-empty] { background: #232224; border-color: #b6a8a2; color: #e4d9d3; }
+.anime-episode-count[data-empty] .anime-episode-unit { color: #b6a8a2; }
+.anime-status {
+  position: absolute;
+  inset: auto auto .45rem .45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  max-width: calc(100% - .9rem);
+  padding: .19rem .45rem;
+  border: 1px solid #ffffff36;
+  border-radius: 1rem;
+  background: #19171af2;
+  color: #fff4e5;
+  font-size: .72rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.anime-status::before { content: ''; flex: none; width: .44rem; height: .44rem; border-radius: 50%; background: #aca8a4; }
+.anime-status[data-status="current"]::before { background: #7de8a4; }
+.anime-status[data-status="upcoming"]::before { background: #ffba88; }
+
+.pagination {
+  padding-top: clamp(16px, 2vw, 26px);
+  margin-top: clamp(24px, 3vw, 40px);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 5px;
+}
+
+.page-link, .page-gap {
+  min-width: 34px;
+  min-height: 38px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  font-size: .87rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-gap { min-width: 10px; padding: 0; color: var(--muted); }
+.page-link:hover { background: var(--surface); }
+.page-link[aria-current="page"] { color: #211810; background: var(--accent); font-weight: 700; }
+
+.empty-state {
+  padding: clamp(52px, 12vh, 105px) 20px;
+  text-align: center;
+}
+
+.empty-state h2 {
+  font-size: clamp(1.2rem, 2.3vw, 1.75rem);
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
+}
+
+.text-action {
+  margin-top: 18px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid #715141;
+  background: #302721;
+  color: #ffb79b;
+}
+
+.text-action:hover { background: #3b2f27; }
+
+@media (max-width: 720px) {
+  .directory-art { object-position: 65% center; }
+  .directory-head::before { background: linear-gradient(90deg, #191819f5, #191819ba 48%, #19181940); }
+}
+@media (max-width: 500px) {
+  .directory-head { padding: clamp(1rem, 5vw, 1.4rem); }
+  .directory-head h1 { font-size: clamp(1.85rem, 8vw, 2.15rem); text-wrap: balance; }
+  .empty-state { padding-inline: 0; }
+  .page-link { min-width: 29px; }
+  .pagination { column-gap: 3px; }
+}

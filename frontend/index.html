@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141517">
+  <link rel="icon" type="image/png" href="/art/neko.png">
+  <link rel="stylesheet" href="/brand.css">
+  <title>Directorio de anime · animenow</title>
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <output id="launch" class="launch" aria-label="Abriendo animenow" data-ca-label="Obrint animenow">
+    <span class="launch-lockup" aria-hidden="true">
+      <span class="launch-emblem">
+        <span class="launch-ring"></span>
+        <img class="launch-cat" src="/art/neko.png" alt="">
+      </span>
+      <span class="launch-signature" lang="ja">アニメナウ</span>
+      <span class="launch-wordmark">anime<span>now</span></span>
+      <span class="launch-track"></span>
+    </span>
+  </output>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" data-nav href="#/catalogo" aria-label="animenow, ir al directorio" data-ca-label="animenow, ves al directori">
+        <img class="brand-cat" src="/art/neko.png" alt="" width="44" height="44">
+        <span class="brand-type" aria-hidden="true">
+          <span class="brand-jp" lang="ja">アニメナウ</span>
+          <span class="brand-name">anime<span>now</span></span>
+        </span>
+      </a>
+      <fieldset id="locale-picker" class="locale-picker control-group" aria-label="Idioma de la interfaz" data-ca-label="Llengua de la interfície">
+        <button type="button" data-locale="es" aria-label="Español" aria-pressed="true" lang="es" title="Español">
+          <span class="locale-flag flag-es" aria-hidden="true"></span><span aria-hidden="true">ES</span>
+        </button>
+        <button type="button" data-locale="ca" aria-label="Català" aria-pressed="false" lang="ca" title="Català">
+          <span class="locale-flag flag-ca" aria-hidden="true"></span><span aria-hidden="true">CA</span>
+        </button>
+      </fieldset>
+    </div>
+  </header>
+  <div class="app-layout">
+    <nav class="primary-nav" aria-label="Navegación principal" data-ca-label="Navegació principal">
+      <div class="primary-links">
+        <a data-nav href="#/inicio"><span class="nav-icon icon-home" aria-hidden="true"></span><span data-ca="Inici">Inicio</span></a>
+        <a data-nav href="#/catalogo" aria-current="page"><span class="nav-icon icon-directory" aria-hidden="true"></span><span data-ca="Directori">Directorio</span></a>
+        <a data-nav href="#/horario"><span class="nav-icon icon-clock" aria-hidden="true"></span><span data-ca="Horari">Horario</span></a>
+        <a data-nav href="#/ajustes"><span class="nav-icon icon-settings" aria-hidden="true"></span><span data-ca="Ajustos">Ajustes</span></a>
+      </div>
+    </nav>
+    <main class="shell">
+    <section id="programming" aria-labelledby="programming-title" hidden>
+      <h1 id="programming-title" tabindex="-1" data-ca="Programació">Programación</h1>
+    </section>
+    <section id="timetable" aria-labelledby="timetable-title" hidden>
+      <h1 id="timetable-title" tabindex="-1" data-ca="Horari setmanal">Horario semanal</h1>
+    </section>
+    <section id="settings" aria-labelledby="settings-title" hidden></section>
+    <section id="directory" aria-labelledby="catalog-title">
+      <div class="directory-head">
+        <img class="directory-art" src="/art/azoteas.jpg" alt="" width="1600" height="533">
+        <h1 id="catalog-title" tabindex="-1"><span data-ca="Directori d'">Directorio de </span><em>anime</em></h1>
+        <label class="search-box">
+          <span class="magnifier" aria-hidden="true"></span>
+          <input type="search" id="search" aria-label="Buscar anime por título" data-ca-label="Cerca anime per títol"
+            placeholder="Buscar anime por título" data-ca-placeholder="Cerca anime per títol" maxlength="160" autocomplete="off">
+        </label>
+      </div>
+      <div class="list-meta">
+        <div class="catalog-summary">
+          <h2 id="catalog-order">Estrenos recientes</h2>
+          <output id="catalog-count" aria-live="polite">Cargando catálogo…</output>
+        </div>
+        <span id="current-page"></span>
+      </div>
+      <div id="catalog-status" class="empty-state" hidden></div>
+      <ul class="poster-grid" id="catalog-grid" aria-label="Animes"></ul>
+      <nav id="pagination" class="pagination" aria-label="Páginas del catálogo" data-ca-label="Pàgines del catàleg" hidden></nav>
+    </section>
+    <section id="detail" aria-labelledby="anime-title" hidden>
+      <a id="back-to-catalog" class="back-link" data-nav href="#/catalogo"><span aria-hidden="true">←</span><span>Volver al catálogo</span></a>
+      <article class="detail-body">
+        <div id="detail-cover"></div>
+        <div class="detail-copy">
+          <p id="anime-meta"></p>
+          <h1 id="anime-title" tabindex="-1">Cargando ficha…</h1>
+          <p id="anime-description"></p>
+          <div id="intro-es" hidden></div>
+          <output id="detail-status" class="view-status" hidden></output>
+        </div>
+      </article>
+      <section id="episode-index" aria-label="Índice de episodios" data-ca-label="Índex d'episodis" hidden></section>
+      <details id="episodes" hidden>
+        <summary id="episode-guides-toggle"><span id="episodes-title" data-ca="Guies d'episodis">Guías de episodios</span></summary>
+        <fieldset id="source-picker" class="control-group" aria-labelledby="episodes-title"></fieldset>
+        <output id="source-status" class="view-status" hidden></output>
+        <div class="episode-guide">
+          <output id="episode-summary" class="view-status"></output>
+          <div id="episode-actions"></div>
+          <ul id="episode-list" aria-label="Lista de episodios" data-ca-label="Llista d'episodis"></ul>
+          <div id="episode-credit"></div>
+        </div>
+      </details>
+    </section>
+    <section id="watch" aria-labelledby="watch-title" hidden>
+      <nav class="watch-links" aria-label="Navegación del episodio" data-ca-label="Navegació per l'episodi">
+        <a id="back-to-detail" class="back-link" data-nav href="#/catalogo"><span aria-hidden="true">←</span><span>Volver a la ficha</span></a>
+        <a id="watch-detail-link" class="back-link" data-nav href="#/catalogo" data-ca="Mostra la fitxa de l'anime" hidden>Ver ficha del anime</a>
+      </nav>
+      <header class="watch-heading">
+        <p class="watch-anime" id="watch-anime"></p>
+        <h1 id="watch-title" tabindex="-1">Cargando episodio…</h1>
+        <p id="watch-episode-title"></p>
+      </header>
+      <div class="watch-layout">
+        <div class="watch-main">
+          <div class="watch-stage">
+            <div id="watch-idle" class="player-screen"><output id="watch-message" class="view-status"></output></div>
+            <div id="playback-player" hidden></div>
+          </div>
+          <section class="watch-sources" aria-labelledby="watch-sources-title">
+            <h2 id="watch-sources-title" data-ca="Opcions de reproducció">Opciones de reproducción</h2>
+            <fieldset id="watch-versions" class="control-group watch-source-options" aria-label="Versión del episodio" data-ca-label="Versió de l'episodi" hidden></fieldset>
+            <output id="watch-index-status" class="view-status" hidden></output>
+            <div id="watch-options"></div>
+            <output id="playback-feedback" class="view-status" tabindex="-1"></output>
+          </section>
+        </div>
+        <aside class="watch-sidebar" aria-labelledby="watch-sidebar-title">
+          <h2 id="watch-sidebar-title" data-ca="Episodis">Episodios</h2>
+          <p id="watch-group"></p>
+          <div id="watch-index"></div>
+        </aside>
+      </div>
+    </section>
+    </main>
+  </div>
+</body>
+</html>
