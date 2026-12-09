@@ -1,6 +1,21 @@
-# animenow
+<p align="center">
+  <img src="packaging/icon.png" width="104" alt="Gato del logotipo de animenow">
+</p>
 
-Catálogo personal de anime para Windows y macOS. Explora los estrenos, consulta el horario semanal y lleva un registro de tus capítulos vistos.
+<h1 align="center">animenow</h1>
+
+<p align="center">Catálogo personal de anime para Windows y macOS. Explora los estrenos, consulta el horario semanal y lleva un registro de tus capítulos vistos.</p>
+
+![Resultados de Dragon Ball en el directorio de animenow, con portadas y recuentos de episodios](media/directorio.png)
+
+<details>
+<summary>Ver la animación de arranque</summary>
+
+<p align="center">
+  <img src="media/arranque.gif" width="600" alt="Animación de arranque de animenow con el gato del logotipo, el nombre de la app y la barra de carga">
+</p>
+
+</details>
 
 ## Descargar
 
