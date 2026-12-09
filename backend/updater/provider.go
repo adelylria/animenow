@@ -38,7 +38,6 @@ func (p releaseProvider) Check(ctx context.Context, req wailsupdater.CheckReques
 		Artifact: wailsupdater.Artifact{
 			Filename: s.asset,
 			Filetype: strings.TrimPrefix(filepath.Ext(s.asset), "."),
-			Size:     result.asset.size,
 			Platform: req.Platform,
 			Arch:     req.Arch,
 		},
@@ -74,7 +73,7 @@ func (p releaseProvider) Download(
 
 func matchesPackage(release *wailsupdater.Release, asset verifiedAsset) bool {
 	verification := release.Verification
-	return asset.address != "" && release.Artifact.Size == asset.size && verification != nil &&
+	return asset.address != "" && verification != nil &&
 		verification.DigestAlgo == "sha256" && bytes.Equal(verification.Digest, asset.digest[:])
 }
 
@@ -84,25 +83,35 @@ func (s *Service) streamPackage(
 	dst io.Writer,
 	onProgress func(written, total int64),
 ) error {
-	response, err := s.get(ctx, asset.address, "application/octet-stream")
+	response, err := s.get(ctx, asset.address)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
-	if response.ContentLength >= 0 && response.ContentLength != asset.size {
+	size := response.ContentLength
+	if size == 0 || size > maxAssetBytes {
 		return errors.New("GitHub download has an unexpected size")
 	}
-	onProgress(0, asset.size)
-	written, err := io.CopyN(dst, response.Body, asset.size)
+	var limit int64 = maxAssetBytes
+	if size > 0 {
+		limit = size
+	}
+	onProgress(0, max(0, size))
+	written, err := io.Copy(dst, io.LimitReader(response.Body, limit))
 	if err != nil {
 		return fmt.Errorf("read GitHub package: %w", err)
 	}
-	if _, err := io.CopyN(io.Discard, response.Body, 1); !errors.Is(err, io.EOF) {
-		if err != nil {
-			return fmt.Errorf("read GitHub package: %w", err)
-		}
-		return errors.New("GitHub download exceeds its expected size")
+	if written == 0 || (size > 0 && written != size) {
+		return errors.New("GitHub download has an unexpected size")
 	}
-	onProgress(written, asset.size)
+	if written == limit {
+		if _, err := io.CopyN(io.Discard, response.Body, 1); !errors.Is(err, io.EOF) {
+			if err != nil {
+				return fmt.Errorf("read GitHub package: %w", err)
+			}
+			return errors.New("GitHub download exceeds its expected size")
+		}
+	}
+	onProgress(written, max(0, size))
 	return nil
 }

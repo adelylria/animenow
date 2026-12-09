@@ -3,7 +3,6 @@ package updater
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	wailsupdater "github.com/wailsapp/wails/v3/pkg/updater"
 )
@@ -24,41 +24,46 @@ const (
 type testTransport func(*http.Request) (*http.Response, error)
 
 func (transport testTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return transport(req)
+	if req.Method != http.MethodGet || req.URL.Host == "api.github.com" || req.Header.Get("Authorization") != "" {
+		return nil, fmt.Errorf("unexpected authenticated, REST or non-GET request: %s %s", req.Method, req.URL)
+	}
+	response, err := transport(req)
+	if response != nil {
+		response.Request = req
+	}
+	return response, err
 }
 
 func testService(transport testTransport) *Service {
-	return &Service{
-		client:  &http.Client{Transport: transport, CheckRedirect: checkRedirect},
-		version: testCurrent,
-		asset:   testAsset,
-	}
-}
-
-func fixtureRelease(tag, body string) githubRelease {
-	return githubRelease{
-		Tag:         tag,
-		PublishedAt: "2026-12-09T12:00:00Z",
-		Assets: []githubAsset{{
-			Name:    testAsset,
-			Address: assetBaseURL + tag + "/" + testAsset,
-			State:   "uploaded",
-			Digest:  fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(body))),
-			Size:    int64(len(body)),
-		}},
-	}
+	service := New()
+	service.client.Transport = transport
+	service.version = testCurrent
+	service.asset = testAsset
+	return service
 }
 
 func testResponse(body io.Reader, length int64) *http.Response {
 	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(body), ContentLength: length}
 }
 
-func releaseResponse(release githubRelease) (*http.Response, error) {
-	body, err := json.Marshal(release)
-	if err != nil {
-		return nil, err
+func testText(body string) *http.Response {
+	return testResponse(strings.NewReader(body), int64(len(body)))
+}
+
+func testRedirect(location string) *http.Response {
+	return &http.Response{
+		StatusCode: http.StatusFound,
+		Header:     http.Header{"Location": {location}},
+		Body:       http.NoBody,
 	}
-	return testResponse(bytes.NewReader(body), int64(len(body))), nil
+}
+
+func testTaggedChecksum(tag string) string {
+	return assetBaseURL + tag + "/" + checksumsName
+}
+
+func testChecksum(payload string) string {
+	return fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(payload)), testAsset)
 }
 
 func testCheckRequest() wailsupdater.CheckRequest {
@@ -78,23 +83,24 @@ func TestDevelopmentBuildStaysOffline(t *testing.T) {
 
 func TestCheckCachesAndSuppliesLatestVerifiedPackage(t *testing.T) {
 	const payload = "animenow package"
-	const cdn = "https://release-assets.githubusercontent.com/package"
-	release := fixtureRelease(testLatest, payload)
-	var checks, downloads atomic.Int32
+	const checksumCDN = "https://release-assets.githubusercontent.com/checksums"
+	const packageCDN = "https://objects.githubusercontent.com/package"
+	var checks, manifests, downloads atomic.Int32
 	service := testService(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.String() {
 		case releaseEndpoint:
 			checks.Add(1)
-			return releaseResponse(release)
-		case release.Assets[0].Address:
-			return &http.Response{
-				StatusCode: http.StatusFound,
-				Header:     http.Header{"Location": {cdn}},
-				Body:       http.NoBody,
-			}, nil
-		case cdn:
+			return testRedirect(strings.TrimPrefix(testTaggedChecksum(testLatest), "https://github.com")), nil
+		case testTaggedChecksum(testLatest):
+			return testRedirect(checksumCDN), nil
+		case checksumCDN:
+			manifests.Add(1)
+			return testText(testChecksum(payload)), nil
+		case assetBaseURL + testLatest + "/" + testAsset:
+			return testRedirect(packageCDN), nil
+		case packageCDN:
 			downloads.Add(1)
-			return testResponse(strings.NewReader(payload), int64(len(payload))), nil
+			return testResponse(strings.NewReader(payload), -1), nil
 		default:
 			return nil, fmt.Errorf("unexpected address %s", req.URL)
 		}
@@ -110,36 +116,119 @@ func TestCheckCachesAndSuppliesLatestVerifiedPackage(t *testing.T) {
 	}
 	hash := sha256.Sum256([]byte(payload))
 	if selected.Verification == nil || selected.Verification.DigestAlgo != "sha256" || !bytes.Equal(selected.Verification.Digest, hash[:]) {
-		t.Fatalf("Wails did not receive the GitHub digest: %+v", selected.Verification)
+		t.Fatalf("Wails did not receive the published digest: %+v", selected.Verification)
 	}
-	if count := checks.Load(); count != 1 {
-		t.Fatalf("release requests = %d, want the cached check", count)
+	if selected.Artifact.Size != 0 {
+		t.Fatalf("artifact size = %d, want unknown", selected.Artifact.Size)
+	}
+	if checks.Load() != 1 || manifests.Load() != 1 {
+		t.Fatalf("initial requests = %d release and %d checksum, want one of each", checks.Load(), manifests.Load())
 	}
 	var dst strings.Builder
 	err = provider.Download(t.Context(), selected, &dst, func(_, _ int64) {})
-	if err != nil || dst.String() != payload || checks.Load() != 2 || downloads.Load() != 1 {
-		t.Fatalf("Download = %q, %v; checks = %d; downloads = %d", dst.String(), err, checks.Load(), downloads.Load())
+	if err != nil || dst.String() != payload || checks.Load() != 2 || manifests.Load() != 2 || downloads.Load() != 1 {
+		t.Fatalf("Download = %q, %v; checks = %d; manifests = %d; downloads = %d",
+			dst.String(), err, checks.Load(), manifests.Load(), downloads.Load())
 	}
 }
 
-func TestReleaseRejectsUnsafePackageMetadata(t *testing.T) {
-	cases := map[string]func(*githubRelease){
-		"missing digest": func(r *githubRelease) { r.Assets[0].Digest = "" },
-		"bad digest":     func(r *githubRelease) { r.Assets[0].Digest = "sha256:" + strings.Repeat("x", 64) },
-		"wrong repo": func(r *githubRelease) {
-			r.Assets[0].Address = strings.Replace(r.Assets[0].Address, repository, "others/animenow", 1)
-		},
-		"over maximum": func(r *githubRelease) { r.Assets[0].Size = maxAssetBytes + 1 },
-		"duplicate":    func(r *githubRelease) { r.Assets = append(r.Assets, r.Assets[0]) },
-		"unpublished":  func(r *githubRelease) { r.PublishedAt = "" },
-		"prerelease":   func(r *githubRelease) { r.Prerelease = true },
+func TestCurrentOrOlderReleaseSkipsChecksumDownload(t *testing.T) {
+	for _, tag := range []string{testCurrent, "v1.1.9"} {
+		t.Run(tag, func(t *testing.T) {
+			service := testService(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() != releaseEndpoint {
+					return nil, fmt.Errorf("fetched a checksum without an update: %s", req.URL)
+				}
+				return testRedirect(testTaggedChecksum(tag)), nil
+			})
+			status, err := service.Check(t.Context())
+			if err != nil || status.Available || status.LatestVersion != tag {
+				t.Fatalf("Check = %+v, %v", status, err)
+			}
+		})
 	}
-	for name, modify := range cases {
+}
+
+func TestReleaseCheckCachesGitHubBackoff(t *testing.T) {
+	before := time.Now()
+	var calls atomic.Int32
+	service := testService(func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() != releaseEndpoint {
+			return nil, fmt.Errorf("unexpected address %s", req.URL)
+		}
+		calls.Add(1)
+		return &http.Response{
+			StatusCode: http.StatusTooManyRequests,
+			Header:     http.Header{"Retry-After": {"120"}},
+			Body:       http.NoBody,
+		}, nil
+	})
+	for range 2 {
+		status, err := service.Check(t.Context())
+		if err == nil || status.Available {
+			t.Fatalf("Check = %+v, %v", status, err)
+		}
+	}
+	if count := calls.Load(); count != 1 {
+		t.Fatalf("release requests = %d, want one while GitHub is throttling", count)
+	}
+	if service.expires.Before(before.Add(2 * time.Minute)) {
+		t.Fatal("the failed check was not cached for the Retry-After interval")
+	}
+	if result := service.lookup(t.Context(), true); result.err == nil || calls.Load() != 1 {
+		t.Fatal("a refresh bypassed the cached GitHub backoff")
+	}
+}
+
+func TestReleaseRejectsUnsafeDiscoveryRedirects(t *testing.T) {
+	cases := map[string]string{
+		"wrong host":     "https://downloads.invalid/checksums.txt",
+		"wrong repo":     strings.Replace(testTaggedChecksum(testLatest), repository, "others/animenow", 1),
+		"prerelease":     testTaggedChecksum(testLatest + "-rc.1"),
+		"wrong filename": assetBaseURL + testLatest + "/" + testAsset,
+		"insecure URL":   strings.Replace(testTaggedChecksum(testLatest), "https:", "http:", 1),
+		"query":          testTaggedChecksum(testLatest) + "?untrusted=1",
+		"CDN skips tag":  "https://release-assets.githubusercontent.com/checksums",
+	}
+	for name, location := range cases {
 		t.Run(name, func(t *testing.T) {
-			release := fixtureRelease(testLatest, "animenow package")
-			modify(&release)
-			service := testService(func(*http.Request) (*http.Response, error) {
-				return releaseResponse(release)
+			var followups atomic.Int32
+			service := testService(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() != releaseEndpoint {
+					followups.Add(1)
+					return nil, fmt.Errorf("followed the unexpected URL %s", req.URL)
+				}
+				return testRedirect(location), nil
+			})
+			status, err := service.Check(t.Context())
+			if err == nil || status.Available || followups.Load() != 0 {
+				t.Fatalf("Check = %+v, %v; followed %d unexpected redirects", status, err, followups.Load())
+			}
+		})
+	}
+}
+
+func TestReleaseRejectsInvalidChecksums(t *testing.T) {
+	checksum := testChecksum("animenow package")
+	cases := map[string]string{
+		"no package":    strings.Replace(checksum, testAsset, "checksums.txt", 1),
+		"short digest":  checksum[1:],
+		"invalid hex":   "x" + checksum[1:],
+		"duplicate":     checksum + checksum,
+		"oversized":     checksum + strings.Repeat("x", maxChecksumBytes),
+		"untrusted URL": strings.Replace(checksum, testAsset, "https://downloads.invalid/"+testAsset, 1),
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			service := testService(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.String() {
+				case releaseEndpoint:
+					return testRedirect(testTaggedChecksum(testLatest)), nil
+				case testTaggedChecksum(testLatest):
+					return testText(body), nil
+				default:
+					return nil, fmt.Errorf("unexpected address %s", req.URL)
+				}
 			})
 			if status, err := service.Check(t.Context()); err == nil || status.Available {
 				t.Fatalf("Check = %+v, %v", status, err)
@@ -149,27 +238,33 @@ func TestReleaseRejectsUnsafePackageMetadata(t *testing.T) {
 }
 
 func TestDownloadRejectsChangedVersionAndDigest(t *testing.T) {
-	cases := map[string]githubRelease{
-		"superseded": fixtureRelease("v1.11.0", "new package"),
-		"downgrade":  fixtureRelease("v1.1.9", "old package"),
-		"retagged":   fixtureRelease(testLatest, "other package"),
+	cases := map[string]struct{ tag, body string }{
+		"superseded": {"v1.11.0", "new package"},
+		"downgrade":  {"v1.1.9", "old package"},
+		"retagged":   {testLatest, "other package"},
 	}
 	for name, changed := range cases {
 		t.Run(name, func(t *testing.T) {
 			var calls atomic.Int32
 			service := testService(func(req *http.Request) (*http.Response, error) {
-				if req.URL.String() != releaseEndpoint {
-					return nil, fmt.Errorf("incorrectly started an asset download: %s", req.URL)
+				if req.URL.String() == releaseEndpoint {
+					if calls.Add(1) == 1 {
+						return testRedirect(testTaggedChecksum(testLatest)), nil
+					}
+					return testRedirect(testTaggedChecksum(changed.tag)), nil
 				}
-				if calls.Add(1) == 1 {
-					return releaseResponse(fixtureRelease(testLatest, "first package"))
+				if calls.Load() == 1 && req.URL.String() == testTaggedChecksum(testLatest) {
+					return testText(testChecksum("first package")), nil
 				}
-				return releaseResponse(changed)
+				if calls.Load() == 2 && req.URL.String() == testTaggedChecksum(changed.tag) {
+					return testText(testChecksum(changed.body)), nil
+				}
+				return nil, fmt.Errorf("incorrectly started an asset download: %s", req.URL)
 			})
 			provider := service.Provider()
 			selected, err := provider.Check(t.Context(), testCheckRequest())
-			if err != nil {
-				t.Fatal(err)
+			if err != nil || selected == nil {
+				t.Fatalf("Provider.Check = %+v, %v", selected, err)
 			}
 			err = provider.Download(t.Context(), selected, io.Discard, func(_, _ int64) {})
 			if !errors.Is(err, ErrChanged) {
@@ -179,42 +274,86 @@ func TestDownloadRejectsChangedVersionAndDigest(t *testing.T) {
 	}
 }
 
-func TestPackageDownloadRejectsUnexpectedRedirect(t *testing.T) {
-	release := fixtureRelease(testLatest, "animenow package")
-	service := testService(func(req *http.Request) (*http.Response, error) {
-		switch req.URL.String() {
-		case releaseEndpoint:
-			return releaseResponse(release)
-		case release.Assets[0].Address:
-			return &http.Response{
-				StatusCode: http.StatusFound,
-				Header:     http.Header{"Location": {"https://downloads.invalid/animenow.exe"}},
-				Body:       http.NoBody,
-			}, nil
-		default:
-			return nil, fmt.Errorf("followed the unexpected URL %s", req.URL)
-		}
-	})
-	provider := service.Provider()
-	selected, err := provider.Check(t.Context(), testCheckRequest())
-	if err != nil {
-		t.Fatal(err)
+func TestReleaseAssetsRejectUnexpectedCDN(t *testing.T) {
+	for _, name := range []string{checksumsName, testAsset} {
+		t.Run(name, func(t *testing.T) {
+			unsafeURL := assetBaseURL + testLatest + "/" + name
+			var followed atomic.Bool
+			service := testService(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.String() {
+				case releaseEndpoint:
+					return testRedirect(testTaggedChecksum(testLatest)), nil
+				case unsafeURL:
+					return testRedirect("https://downloads.invalid/" + name), nil
+				case testTaggedChecksum(testLatest):
+					return testText(testChecksum("animenow package")), nil
+				default:
+					followed.Store(true)
+					return nil, fmt.Errorf("followed the unexpected URL %s", req.URL)
+				}
+			})
+			provider := service.Provider()
+			selected, err := provider.Check(t.Context(), testCheckRequest())
+			if name == testAsset {
+				if err != nil || selected == nil {
+					t.Fatalf("Provider.Check = %+v, %v", selected, err)
+				}
+				err = provider.Download(t.Context(), selected, io.Discard, func(_, _ int64) {})
+			}
+			if err == nil || followed.Load() {
+				t.Fatalf("expected rejection before contacting the untrusted CDN; error = %v, followed = %v", err, followed.Load())
+			}
+		})
 	}
-	err = provider.Download(t.Context(), selected, io.Discard, func(_, _ int64) {})
-	if err == nil || !strings.Contains(err.Error(), "untrusted target") {
-		t.Fatalf("Download = %v, want redirect rejection", err)
+}
+
+func TestDownloadRejectsInvalidLength(t *testing.T) {
+	const payload = "safe package"
+	cases := map[string]int64{
+		"exceeds limit": maxAssetBytes + 1,
+		"short body":    int64(len(payload) + 1),
+		"long body":     int64(len(payload) - 1),
+	}
+	for name, contentLength := range cases {
+		t.Run(name, func(t *testing.T) {
+			service := testService(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.String() {
+				case releaseEndpoint:
+					return testRedirect(testTaggedChecksum(testLatest)), nil
+				case testTaggedChecksum(testLatest):
+					return testText(testChecksum(payload)), nil
+				case assetBaseURL + testLatest + "/" + testAsset:
+					return testResponse(strings.NewReader(payload), contentLength), nil
+				default:
+					return nil, fmt.Errorf("unexpected address %s", req.URL)
+				}
+			})
+			provider := service.Provider()
+			selected, err := provider.Check(t.Context(), testCheckRequest())
+			if err != nil || selected == nil {
+				t.Fatalf("Provider.Check = %+v, %v", selected, err)
+			}
+			var dst strings.Builder
+			if err := provider.Download(t.Context(), selected, &dst, func(_, _ int64) {}); err == nil {
+				t.Fatal("accepted a package that did not match its Content-Length")
+			}
+			if contentLength > maxAssetBytes && dst.Len() != 0 {
+				t.Fatal("wrote an oversized package to disk")
+			}
+		})
 	}
 }
 
 func TestWailsRejectsAssetWithWrongDigest(t *testing.T) {
 	const wanted, corrupted = "safe package", "evil package"
-	release := fixtureRelease(testLatest, wanted)
 	service := testService(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.String() {
 		case releaseEndpoint:
-			return releaseResponse(release)
-		case release.Assets[0].Address:
-			return testResponse(strings.NewReader(corrupted), int64(len(corrupted))), nil
+			return testRedirect(testTaggedChecksum(testLatest)), nil
+		case testTaggedChecksum(testLatest):
+			return testText(testChecksum(wanted)), nil
+		case assetBaseURL + testLatest + "/" + testAsset:
+			return testText(corrupted), nil
 		default:
 			return nil, fmt.Errorf("unexpected address %s", req.URL)
 		}

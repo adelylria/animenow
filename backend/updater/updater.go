@@ -96,7 +96,7 @@ func (s *Service) lookup(ctx context.Context, refresh bool) releaseResult {
 		return releaseResult{err: err}
 	}
 	s.mu.Lock()
-	if !refresh && time.Now().Before(s.expires) {
+	if time.Now().Before(s.expires) && (!refresh || s.cached.err != nil) {
 		result := s.cached
 		s.mu.Unlock()
 		return result
@@ -124,6 +124,10 @@ func (s *Service) runCheck(ctx context.Context, check *releaseCheck) {
 	lifetime := 2 * time.Minute
 	if result.err != nil {
 		lifetime = 15 * time.Second
+		var failure *releaseHTTPError
+		if errors.As(result.err, &failure) {
+			lifetime = max(lifetime, failure.retryAfter)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

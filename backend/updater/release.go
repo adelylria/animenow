@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,38 +12,23 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
 	repository       = "adelylria/animenow"
-	releaseEndpoint  = "https://api.github.com/repos/" + repository + "/releases/latest"
-	assetBaseURL     = "https://github.com/" + repository + "/releases/download/"
-	maxReleaseBytes  = 1 << 20
+	checksumsName    = "checksums.txt"
+	releaseEndpoint  = "https://github.com/" + repository + "/releases/latest/download/" + checksumsName
+	assetPathPrefix  = "/" + repository + "/releases/download/"
+	assetBaseURL     = "https://github.com" + assetPathPrefix
+	maxChecksumBytes = 8 << 10
 	maxAssetBytes    = 128 << 20
-	githubAPIVersion = "2022-11-28"
 )
 
 var versionPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 
-type githubRelease struct {
-	Tag         string        `json:"tag_name"`
-	Draft       bool          `json:"draft"`
-	Prerelease  bool          `json:"prerelease"`
-	PublishedAt string        `json:"published_at"`
-	Assets      []githubAsset `json:"assets"`
-}
-
-type githubAsset struct {
-	Name    string `json:"name"`
-	Address string `json:"browser_download_url"`
-	State   string `json:"state"`
-	Digest  string `json:"digest"`
-	Size    int64  `json:"size"`
-}
-
 type verifiedAsset struct {
 	address string
-	size    int64
 	digest  [sha256.Size]byte
 }
 
@@ -65,79 +49,124 @@ func stableVersion(tag string) ([3]uint64, bool) {
 }
 
 func (s *Service) latestRelease(ctx context.Context) releaseResult {
-	var release githubRelease
-	if err := s.readRelease(ctx, &release); err != nil {
+	tag, err := s.latestTag(ctx)
+	if err != nil {
 		return releaseResult{err: err}
 	}
-	if _, stable := stableVersion(release.Tag); !stable || release.Draft || release.Prerelease || release.PublishedAt == "" {
-		return releaseResult{err: errors.New("GitHub did not return a published stable release")}
+	result := releaseResult{tag: tag}
+	if !newerVersion(tag, s.version) {
+		return result
 	}
-	result := releaseResult{tag: release.Tag}
-	if newerVersion(release.Tag, s.version) {
-		result.asset, result.err = selectAsset(release, s.asset)
+	digest, err := s.packageDigest(ctx, tag)
+	if err != nil {
+		result.err = err
+		return result
 	}
+	result.asset = verifiedAsset{address: assetBaseURL + tag + "/" + s.asset, digest: digest}
 	return result
 }
 
-func (s *Service) readRelease(ctx context.Context, release *githubRelease) error {
-	response, err := s.get(ctx, releaseEndpoint, "application/vnd.github+json")
+// Stop at the first redirect. Its versioned URL identifies the release, and
+// the checksum body is only needed when the installed build can be upgraded.
+func (s *Service) latestTag(ctx context.Context) (string, error) {
+	client := *s.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	response, err := s.request(ctx, &client, releaseEndpoint)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxReleaseBytes+1))
-	if err != nil {
-		return fmt.Errorf("read GitHub release: %w", err)
-	}
-	if len(body) > maxReleaseBytes {
-		return errors.New("GitHub release metadata is too large")
-	}
-	if err := json.Unmarshal(body, release); err != nil {
-		return fmt.Errorf("decode GitHub release: %w", err)
-	}
-	return nil
-}
-
-func selectAsset(release githubRelease, name string) (verifiedAsset, error) {
-	var target *githubAsset
-	for i := range release.Assets {
-		asset := &release.Assets[i]
-		if asset.Name == name {
-			if target != nil {
-				return verifiedAsset{}, errors.New("GitHub release contains duplicate assets")
-			}
-			target = asset
+	switch response.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		location, err := response.Location()
+		if err != nil {
+			return "", errors.New("GitHub release redirect has no valid location")
 		}
+		return checksumTag(location)
+	default:
+		return "", failedReleaseRequest(response)
 	}
-	if target == nil {
-		return verifiedAsset{}, errors.New("GitHub release has no package for this platform")
-	}
-	expectedAddress := assetBaseURL + release.Tag + "/" + name
-	if target.Address != expectedAddress || target.State != "uploaded" || target.Size < 1 || target.Size > maxAssetBytes {
-		return verifiedAsset{}, errors.New("invalid GitHub release asset")
-	}
-	hexDigest, ok := strings.CutPrefix(target.Digest, "sha256:")
-	if !ok || len(hexDigest) != sha256.Size*2 {
-		return verifiedAsset{}, errors.New("GitHub release asset has no SHA-256 digest")
-	}
-	asset := verifiedAsset{address: expectedAddress, size: target.Size}
-	if _, err := hex.Decode(asset.digest[:], []byte(hexDigest)); err != nil {
-		return verifiedAsset{}, errors.New("invalid GitHub release asset digest")
-	}
-	return asset, nil
 }
 
-func (s *Service) get(ctx context.Context, address, accept string) (*http.Response, error) {
+func checksumTag(location *url.URL) (string, error) {
+	invalid := errors.New("GitHub release redirect must identify a stable release in this repository")
+	if location.Scheme != "https" || location.Host != "github.com" || location.User != nil ||
+		location.RawPath != "" || location.RawQuery != "" || location.ForceQuery || location.Fragment != "" {
+		return "", invalid
+	}
+	path, ownRelease := strings.CutPrefix(location.Path, assetPathPrefix)
+	tag, isChecksum := strings.CutSuffix(path, "/"+checksumsName)
+	if _, stable := stableVersion(tag); !ownRelease || !isChecksum || !stable {
+		return "", invalid
+	}
+	return tag, nil
+}
+
+func (s *Service) packageDigest(ctx context.Context, tag string) ([sha256.Size]byte, error) {
+	var digest [sha256.Size]byte
+	response, err := s.get(ctx, assetBaseURL+tag+"/"+checksumsName)
+	if err != nil {
+		return digest, err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxChecksumBytes+1))
+	if err != nil {
+		return digest, fmt.Errorf("read GitHub release checksums: %w", err)
+	}
+	if len(body) > maxChecksumBytes {
+		return digest, errors.New("GitHub release checksums are too large")
+	}
+	return selectDigest(string(body), s.asset)
+}
+
+func selectDigest(checksums, name string) ([sha256.Size]byte, error) {
+	var digest [sha256.Size]byte
+	matched := false
+	for line := range strings.SplitSeq(checksums, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if len(fields) != 2 || len(fields[0]) != sha256.Size*2 {
+			return digest, errors.New("invalid GitHub release checksum entry")
+		}
+		if fields[1] != name {
+			continue
+		}
+		if matched {
+			return digest, errors.New("GitHub release contains duplicate checksums for this platform")
+		}
+		if _, err := hex.Decode(digest[:], []byte(fields[0])); err != nil {
+			return digest, fmt.Errorf("decode GitHub release checksum: %w", err)
+		}
+		matched = true
+	}
+	if !matched {
+		return digest, errors.New("GitHub release has no checksum for this platform")
+	}
+	return digest, nil
+}
+
+func (s *Service) get(ctx context.Context, address string) (*http.Response, error) {
+	response, err := s.request(ctx, s.client, address)
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode != http.StatusOK {
+		response.Body.Close()
+		return nil, failedReleaseRequest(response)
+	}
+	return response, nil
+}
+
+func (s *Service) request(ctx context.Context, client *http.Client, address string) (*http.Response, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("Accept", accept)
 	request.Header.Set("User-Agent", "animenow/"+s.version)
-	if address == releaseEndpoint {
-		request.Header.Set("X-GitHub-Api-Version", githubAPIVersion)
-	}
-	response, err := s.client.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		// Avoid logging a CDN URL with its temporary GitHub download token.
 		var requestErr *url.Error
@@ -146,11 +175,27 @@ func (s *Service) get(ctx context.Context, address, accept string) (*http.Respon
 		}
 		return nil, fmt.Errorf("request GitHub release: %w", err)
 	}
-	if response.StatusCode != http.StatusOK {
-		response.Body.Close()
-		return nil, fmt.Errorf("GitHub release request returned HTTP %d", response.StatusCode)
-	}
 	return response, nil
+}
+
+type releaseHTTPError struct {
+	status     int
+	retryAfter time.Duration
+}
+
+func (e *releaseHTTPError) Error() string {
+	return fmt.Sprintf("GitHub release request returned HTTP %d", e.status)
+}
+
+func failedReleaseRequest(response *http.Response) *releaseHTTPError {
+	header := strings.TrimSpace(response.Header.Get("Retry-After"))
+	failure := &releaseHTTPError{status: response.StatusCode}
+	if seconds, err := strconv.ParseUint(header, 10, 32); err == nil {
+		failure.retryAfter = time.Duration(seconds) * time.Second
+	} else if date, err := http.ParseTime(header); err == nil {
+		failure.retryAfter = time.Until(date)
+	}
+	return failure
 }
 
 func checkRedirect(request *http.Request, via []*http.Request) error {
