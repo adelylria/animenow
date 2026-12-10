@@ -10,6 +10,7 @@ export interface Anime {
   format: string
   status?: string
   startDate: string
+  episodeCount?: number
 }
 
 export interface Synopsis {
@@ -19,6 +20,7 @@ export interface Synopsis {
 
 export interface CatalogPage {
   entries: Anime[]
+  officialEntries?: Anime[]
   page: number
   total: number
   hasNext: boolean

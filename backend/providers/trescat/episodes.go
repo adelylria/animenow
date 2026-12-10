@@ -76,7 +76,10 @@ type listing struct {
 	Title     string     `json:"titol"`
 	Published string     `json:"data_publicacio"`
 	Expires   string     `json:"data_caducitat"`
-	Programs  struct {
+	Images    struct {
+		Items []programImage `json:"imatge"`
+	} `json:"imatges"`
+	Programs struct {
 		Program []struct {
 			ID string `json:"id"`
 		} `json:"programa"`
@@ -198,6 +201,9 @@ func (p playerResponse) episodePage(want chapter, id int, now time.Time) string 
 
 // Lookup returns the official 3Cat page, preserving its regional and embedding restrictions.
 func Lookup(ctx context.Context, client *providerhttp.Client, anime catalog.Anime, episode string) ([]editions.Edition, error) {
+	if _, ok := catalog.ThreeCatProgram(anime.ID); ok {
+		return officialEditions(ctx, client, anime, episode)
+	}
 	want, ok := matchChapter(anime.ID, episode)
 	if !ok {
 		return nil, nil

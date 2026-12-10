@@ -2,6 +2,10 @@ export function isJKAnimeID(id?: string) {
   return id !== undefined && /^jk:[a-z0-9][a-z0-9_-]{0,255}$/.test(id)
 }
 
+export function isThreeCatID(id: string) {
+  return /^3cat:[1-9]\d*$/.test(id)
+}
+
 export function animePath(id: string) {
   return '/api/anime/' + encodeURIComponent(id)
 }

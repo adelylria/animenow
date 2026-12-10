@@ -42,6 +42,9 @@ type provider struct {
 	advertised     func(context.Context, *providerhttp.Client, catalog.Anime, string) ([]editions.Edition, error)
 	listChapters   func(context.Context, *providerhttp.Client, catalog.Anime, string, func([]editions.Edition)) (editions.ListPage, error)
 	publishedTotal func(context.Context, *providerhttp.Client, catalog.Anime) (jkplayback.SeriesTotal, error)
+	// officialPlayer can replace a selected external edition with the
+	// publisher's embedded player. It is never called while listing.
+	officialPlayer func(context.Context, *providerhttp.Client, editions.Edition) (editions.Edition, error)
 }
 
 type Service struct {
@@ -59,7 +62,7 @@ func New(client *providerhttp.Client, anime func(context.Context, string) (catal
 			publishedTotal: jkplayback.PublishedTotal},
 		{id: providerFansubs, name: "Fansubs.cat", lookup: fansubscat.Lookup, list: fansubscat.List,
 			resolve: fansubscat.Resolve, advertised: fansubscat.Advertised},
-		{id: provider3Cat, name: "3Cat", lookup: trescat.Lookup, list: trescat.List},
+		{id: provider3Cat, name: "3Cat", lookup: trescat.Lookup, list: trescat.List, officialPlayer: trescat.OfficialPlayer},
 		{id: providerPokemon, name: "Pokémon España", lookup: pokemon.Lookup, list: pokemon.List},
 	}}
 }
@@ -77,10 +80,13 @@ func (s *Service) source(id providerID) (provider, bool) {
 	return provider{}, false
 }
 
-// A schedule link identifies one JKAnime series. Other providers need a Kitsu identity.
+// Provider-specific series identities are resolved only by their own source.
 func playbackSource(animeID string, sourceID providerID) (providerID, bool) {
 	if _, ok := catalog.JKAnimeSlug(animeID); ok {
 		return providerJKAnime, sourceID == "" || sourceID == providerJKAnime
+	}
+	if _, ok := catalog.ThreeCatProgram(animeID); ok {
+		return provider3Cat, sourceID == "" || sourceID == provider3Cat
 	}
 	return sourceID, catalog.ValidID(animeID)
 }
@@ -88,7 +94,24 @@ func playbackSource(animeID string, sourceID providerID) (providerID, bool) {
 // LookupProvider verifies the selected episode against its source. Clients of
 // the original endpoint can still omit the provider to query all sources.
 func (s *Service) LookupProvider(ctx context.Context, id, number, sourceID, editionID string) (Result, error) {
-	return s.episodeOptions(ctx, id, number, sourceID, editionID, false)
+	result, err := s.episodeOptions(ctx, id, number, sourceID, editionID, false)
+	if err != nil || editionID == "" || len(result.Editions) != 1 {
+		return result, err
+	}
+	source, _ := playbackSource(id, providerID(sourceID))
+	p, ok := s.source(source)
+	if !ok || p.officialPlayer == nil {
+		return result, nil
+	}
+	original := result.Editions[0]
+	edition, err := p.officialPlayer(ctx, s.http, original)
+	if err != nil {
+		return Result{}, err
+	}
+	if edition != original && playable(edition) {
+		result.Editions = []editions.Edition{edition}
+	}
+	return result, nil
 }
 
 func (s *Service) episodeOptions(ctx context.Context, id, number, sourceID, editionID string, listOnly bool) (Result, error) {
@@ -233,6 +256,9 @@ func preference(e editions.Edition) int {
 		return 1
 	case e.Audio == "es":
 		return 2
+	case e.Audio == editions.LatinAmericanSpanish:
+		// Spain's dubs come first; the Latin American one is a fallback.
+		return 4
 	default:
 		return 3
 	}

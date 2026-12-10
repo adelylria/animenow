@@ -29,7 +29,7 @@ func (s *Service) verificationSources(id string) []availability.Source {
 				}, err
 			},
 			Verify: func(ctx context.Context, number, edition string) (bool, error) {
-				options, err := s.LookupProvider(ctx, id, number, string(provider.id), edition)
+				options, err := s.episodeOptions(ctx, id, number, string(provider.id), edition, false)
 				if len(options.Unavailable) > 0 && err == nil {
 					err = catalog.ErrUnavailable
 				}

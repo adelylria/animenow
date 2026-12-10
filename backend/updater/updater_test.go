@@ -70,6 +70,17 @@ func testCheckRequest() wailsupdater.CheckRequest {
 	return wailsupdater.CheckRequest{CurrentVersion: testCurrent, Platform: "windows", Arch: "amd64"}
 }
 
+// testSelect returns the release that Wails selects through the provider.
+func testSelect(t *testing.T, service *Service) (wailsupdater.Provider, *wailsupdater.Release) {
+	t.Helper()
+	provider := service.Provider()
+	selected, err := provider.Check(t.Context(), testCheckRequest())
+	if err != nil || selected == nil {
+		t.Fatalf("Provider.Check = %+v, %v", selected, err)
+	}
+	return provider, selected
+}
+
 func TestDevelopmentBuildStaysOffline(t *testing.T) {
 	service := testService(func(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("unexpected network request: %s", req.URL)
@@ -245,32 +256,34 @@ func TestDownloadRejectsChangedVersionAndDigest(t *testing.T) {
 	}
 	for name, changed := range cases {
 		t.Run(name, func(t *testing.T) {
-			var calls atomic.Int32
-			service := testService(func(req *http.Request) (*http.Response, error) {
-				if req.URL.String() == releaseEndpoint {
-					if calls.Add(1) == 1 {
-						return testRedirect(testTaggedChecksum(testLatest)), nil
-					}
-					return testRedirect(testTaggedChecksum(changed.tag)), nil
-				}
-				if calls.Load() == 1 && req.URL.String() == testTaggedChecksum(testLatest) {
-					return testText(testChecksum("first package")), nil
-				}
-				if calls.Load() == 2 && req.URL.String() == testTaggedChecksum(changed.tag) {
-					return testText(testChecksum(changed.body)), nil
-				}
-				return nil, fmt.Errorf("incorrectly started an asset download: %s", req.URL)
-			})
-			provider := service.Provider()
-			selected, err := provider.Check(t.Context(), testCheckRequest())
-			if err != nil || selected == nil {
-				t.Fatalf("Provider.Check = %+v, %v", selected, err)
-			}
-			err = provider.Download(t.Context(), selected, io.Discard, func(_, _ int64) {})
+			provider, selected := testSelect(t, testService(testChangedRelease(changed.tag, changed.body)))
+			err := provider.Download(t.Context(), selected, io.Discard, func(_, _ int64) {})
 			if !errors.Is(err, ErrChanged) {
 				t.Fatalf("Download = %v, want %v", err, ErrChanged)
 			}
 		})
+	}
+}
+
+// testChangedRelease publishes testLatest on the first release check and the
+// given tag and package afterwards, as if the release moved before the download.
+func testChangedRelease(tag, body string) testTransport {
+	var calls atomic.Int32
+	return func(req *http.Request) (*http.Response, error) {
+		address := req.URL.String()
+		if address == releaseEndpoint {
+			if calls.Add(1) == 1 {
+				return testRedirect(testTaggedChecksum(testLatest)), nil
+			}
+			return testRedirect(testTaggedChecksum(tag)), nil
+		}
+		if calls.Load() == 1 && address == testTaggedChecksum(testLatest) {
+			return testText(testChecksum("first package")), nil
+		}
+		if calls.Load() == 2 && address == testTaggedChecksum(tag) {
+			return testText(testChecksum(body)), nil
+		}
+		return nil, fmt.Errorf("incorrectly started an asset download: %s", req.URL)
 	}
 }
 
@@ -292,13 +305,12 @@ func TestReleaseAssetsRejectUnexpectedCDN(t *testing.T) {
 					return nil, fmt.Errorf("followed the unexpected URL %s", req.URL)
 				}
 			})
-			provider := service.Provider()
-			selected, err := provider.Check(t.Context(), testCheckRequest())
+			var err error
 			if name == testAsset {
-				if err != nil || selected == nil {
-					t.Fatalf("Provider.Check = %+v, %v", selected, err)
-				}
+				provider, selected := testSelect(t, service)
 				err = provider.Download(t.Context(), selected, io.Discard, func(_, _ int64) {})
+			} else {
+				_, err = service.Provider().Check(t.Context(), testCheckRequest())
 			}
 			if err == nil || followed.Load() {
 				t.Fatalf("expected rejection before contacting the untrusted CDN; error = %v, followed = %v", err, followed.Load())
@@ -328,11 +340,7 @@ func TestDownloadRejectsInvalidLength(t *testing.T) {
 					return nil, fmt.Errorf("unexpected address %s", req.URL)
 				}
 			})
-			provider := service.Provider()
-			selected, err := provider.Check(t.Context(), testCheckRequest())
-			if err != nil || selected == nil {
-				t.Fatalf("Provider.Check = %+v, %v", selected, err)
-			}
+			provider, selected := testSelect(t, service)
 			var dst strings.Builder
 			if err := provider.Download(t.Context(), selected, &dst, func(_, _ int64) {}); err == nil {
 				t.Fatal("accepted a package that did not match its Content-Length")

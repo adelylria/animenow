@@ -1,3 +1,4 @@
+import { isThreeCatID } from '../catalog/identity'
 import { button, el } from '../shared/dom'
 import { t } from '../shared/i18n'
 import type { WatchedHistory } from './history'
@@ -76,7 +77,8 @@ export function mountWatchedControls(history: WatchedHistory, status: HTMLElemen
 
   function show(publisherId?: string) {
     clearStatus()
-    visible = publisherId && /^[1-9]\d*$/.test(publisherId) ? { series: publisherId, controls: new Map() } : undefined
+    visible = publisherId && (/^[1-9]\d*$/.test(publisherId) || isThreeCatID(publisherId))
+      ? { series: publisherId, controls: new Map() } : undefined
     const page = visible
     if (!page) return
 

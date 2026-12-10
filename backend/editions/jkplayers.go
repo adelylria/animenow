@@ -121,8 +121,8 @@ func (l *jkListing) playerEditions(slug, number string) []Edition {
 			continue
 		}
 		e := jkEdition(slug, l.title, number, Host{Kind: control.kind, URL: address}, "")
-		if audio == "es" {
-			e.Audio, e.Language = "es", ""
+		if audio != "ja" {
+			e.Audio, e.Language = audio, ""
 		}
 		// The embed's signature changes between visits. A numbered server
 		// control identifies the copy within the episode and selected language.

@@ -1,7 +1,7 @@
 import { t } from '../shared/i18n'
-import { animePath } from '../catalog/identity'
+import { animePath, isThreeCatID } from '../catalog/identity'
 import { button, byID, el } from '../shared/dom'
-import { Audio, groupFor, Host, playerName, Provider, trackFor, trackLanguage, trackName, type EpisodeGroup, type EpisodeOption, type Track } from './editions'
+import { Audio, groupFor, Host, mayPlayInApp, playerName, Provider, trackFor, trackLanguage, trackName, trackOrder, type EpisodeGroup, type EpisodeOption, type Track } from './editions'
 import { playbackSelection } from './selection'
 
 export interface PlayerPreference {
@@ -10,14 +10,16 @@ export interface PlayerPreference {
   kind?: Host
 }
 
-const playerPriority = [Host.Desu, Host.Magi, Host.Mega, Host.Embed, Host.External]
+const playerPriority: Host[] = [Host.Desu, Host.Magi, Host.Mega, Host.Embed, Host.YouTubeEmbed, Host.ThreeCatEmbed, Host.External]
 
 function playerOrder(option: EpisodeOption, preference: PlayerPreference) {
   const { edition, source } = option
-  const track = trackFor(edition)!
-  if (preference.track === track && preference.source === source && preference.kind === edition.host.kind) return -1
-  const rank = playerPriority.indexOf(edition.host.kind)
-  return (trackLanguage(track) === Audio.Catalan ? 10 : 0) + rank
+  if (trackFor(edition) === preference.track && preference.source === source && preference.kind === edition.host.kind) return -1
+  return playerPriority.indexOf(edition.host.kind)
+}
+
+function inApp(option: EpisodeOption) {
+  return option.source !== Provider.ThreeCat && option.edition.host.kind !== Host.External
 }
 
 export function mountWatch(animeID: string, group: EpisodeGroup, episodeOptions: EpisodeOption[],
@@ -28,19 +30,38 @@ export function mountWatch(animeID: string, group: EpisodeGroup, episodeOptions:
   const message = byID('watch-message')
   const choosePlayer = t('Elige un reproductor.', 'Tria un reproductor.')
   const controls = new Map<string, HTMLButtonElement>()
-  const tracks = new Map<Track, HTMLElement>()
+  const trackOf = new Map<HTMLButtonElement, Track>()
+  let options: EpisodeOption[] = []
+  let current: Track | undefined
   let started = false
 
-  choices.replaceChildren()
-  const select = playbackSelection(base, signal, byID('playback-player'), feedback, choice => {
+  // Like JKAnime's own page: pick the language, then one of its players.
+  const languageField = el('div', 'watch-language')
+  const languageLabel = el('label', '', t('Idioma', 'Idioma'))
+  const languages = el('select')
+  languages.id = 'watch-language'
+  languageLabel.htmlFor = languages.id
+  languageField.append(languageLabel, languages)
+  const players = el('div', 'watch-source-options')
+  players.setAttribute('role', 'group')
+  choices.replaceChildren(languageField, players)
+
+  const select = playbackSelection(base, signal, byID('playback-player'), feedback, (choice, kind) => {
     for (const control of controls.values()) control.setAttribute('aria-pressed', String(control === choice?.action))
     if (choice) {
       preference.track = trackFor(choice.edition)
       preference.source = choice.source
       preference.kind = choice.edition.host.kind
     }
-    message.textContent = choice?.edition.host.kind === Host.External ? t('El episodio se ha abierto en el navegador.', 'L’episodi s’ha obert al navegador.') : choosePlayer
+    message.textContent = kind === Host.External
+      ? t('El episodio se ha abierto en el navegador.', 'L’episodi s’ha obert al navegador.')
+      : choosePlayer
   }, markWatched)
+
+  function trackLabel(track: Track) {
+    return isThreeCatID(animeID) && trackLanguage(track) === Audio.Catalan
+      ? t('Audio en catalán', 'Àudio en català') : trackName(track)
+  }
 
   async function choose(option: EpisodeOption, action: HTMLButtonElement) {
     started = true
@@ -57,51 +78,65 @@ export function mountWatch(animeID: string, group: EpisodeGroup, episodeOptions:
 
   function createControl(option: EpisodeOption, track: Track) {
     const { edition, source } = option
-    let panel = tracks.get(track)
-    if (!panel) {
-      panel = el('div', 'watch-track')
-      panel.dataset.track = track
-      panel.append(el('h3', '', trackName(track)), el('div', 'watch-source-options'))
-      if (trackLanguage(track) === Audio.Spanish) choices.prepend(panel)
-      else choices.append(panel)
-      tracks.set(track, panel)
-    }
-    const external = edition.host.kind === Host.External
+    const external = edition.host.kind === Host.External && !mayPlayInApp(edition)
     const name = playerName(edition)
     const label = external ? t('Ver en ', 'Mira-ho a ') + name + ' ↗' : name
     const action = button(label, () => choose(option, action), 'edition-action')
     if (edition.group && source === Provider.FansubsCat && edition.group !== name) action.append(el('small', '', edition.group))
     Object.assign(action.dataset, { provider: source, kind: edition.host.kind, audio: edition.audio, language: edition.language })
-    action.title = [name, edition.group, trackName(track)].filter(Boolean).join(' · ')
+    action.title = [name, edition.group, trackLabel(track)].filter(Boolean).join(' · ')
     action.setAttribute('aria-pressed', 'false')
-    panel.lastElementChild!.append(action)
+    trackOf.set(action, track)
     return action
   }
 
-  function updateControls(options: EpisodeOption[]) {
+  function updateControls() {
     const present = new Set<string>()
     for (const option of options) {
       const key = option.source + '/' + option.edition.id
       present.add(key)
-      if (!controls.has(key)) controls.set(key, createControl(option, trackFor(option.edition)!))
+      let control = controls.get(key)
+      if (!control) {
+        control = createControl(option, trackFor(option.edition)!)
+        controls.set(key, control)
+      }
+      players.append(control) // Keeps the controls in player order.
     }
     for (const [key, control] of controls) {
       if (!present.has(key)) {
         control.remove()
         controls.delete(key)
-      }
-    }
-    for (const [track, panel] of tracks) {
-      if (!panel.querySelector('button')) {
-        panel.remove()
-        tracks.delete(track)
+        trackOf.delete(control)
       }
     }
   }
 
-  function startPlayer(options: EpisodeOption[]) {
-    if (started) return
-    const first = options.find(option => option.edition.host.kind !== Host.External)
+  function availableTracks() {
+    const tracks = [...new Set(options.map(option => trackFor(option.edition)!))]
+    return tracks.sort((a, b) => trackOrder(a) - trackOrder(b))
+  }
+
+  function showTrack() {
+    for (const [control, track] of trackOf) control.hidden = track !== current
+    languages.value = current ?? ''
+    players.setAttribute('aria-label', current ? trackLabel(current) : '')
+  }
+
+  function updateLanguages(tracks: Track[]) {
+    languages.replaceChildren(...tracks.map(track => {
+      const option = el('option', '', trackLabel(track))
+      option.value = track
+      return option
+    }))
+    languages.disabled = tracks.length < 2
+    if (!current || !tracks.includes(current)) {
+      current = preference.track && tracks.includes(preference.track) ? preference.track : tracks[0]
+    }
+    showTrack()
+  }
+
+  function startPlayer() {
+    const first = options.find(option => trackFor(option.edition) === current && inApp(option))
     if (first) {
       message.textContent = t('Preparando el reproductor…', 'S’està preparant el reproductor…')
       void choose(first, controls.get(first.source + '/' + first.edition.id)!)
@@ -110,15 +145,23 @@ export function mountWatch(animeID: string, group: EpisodeGroup, episodeOptions:
     }
   }
 
+  languages.addEventListener('change', () => {
+    current = languages.value as Track
+    showTrack()
+    startPlayer()
+  }, { signal })
+
   function render() {
-    const options = episodeOptions.filter(option => groupFor(option.edition) === group)
+    options = episodeOptions.filter(option => groupFor(option.edition) === group)
       .sort((a, b) => playerOrder(a, preference) - playerOrder(b, preference))
     byID('watch-episode-title').textContent = options.find(option => option.edition.episodeTitle)?.edition.episodeTitle ?? ''
-    updateControls(options)
-    if (options.length) {
-      startPlayer(options)
-    } else {
+    updateControls()
+    updateLanguages(availableTracks())
+    if (!options.length) {
       message.textContent = t('Ya no hay reproductores disponibles para esta versión del episodio.', 'Ja no hi ha reproductors disponibles per a aquesta versió de l’episodi.')
+    } else if (!started) {
+      started = true
+      startPlayer()
     }
   }
 

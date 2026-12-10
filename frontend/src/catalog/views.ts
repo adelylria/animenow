@@ -2,7 +2,7 @@ import { byID, el } from '../shared/dom'
 import { poster } from '../shared/poster'
 import { formatNumber, t } from '../shared/i18n'
 import { formatAndYear, pageSize, type Anime, type CatalogPage, type Synopsis } from './catalog'
-import { catalogCard } from './card'
+import { catalogCard, PublishedStatus } from './card'
 import { routeHash, type CatalogRoute } from './routes'
 
 export function showStatus(title: string, label?: string, action?: () => void) {
@@ -50,16 +50,31 @@ function renderPagination(route: CatalogRoute, pages: number, hasNext: boolean) 
   if (hasNext) nav.append(pageLink('→', { ...route, page: page + 1 }, t('Página siguiente', 'Pàgina següent')))
 }
 
+function renderOfficialResults(entries: Anime[], route: CatalogRoute) {
+  const cards = entries.map((anime, index) => {
+    const card = catalogCard(anime, route, index)
+    const count = anime.episodeCount ?? 0
+    const known = anime.episodeCount !== undefined && Number.isSafeInteger(count) && count >= 0
+    card.display({ count, status: known ? PublishedStatus.Complete : PublishedStatus.Unknown })
+    return card.item
+  })
+  byID('official-catalog-grid').replaceChildren(...cards)
+  byID('official-catalog').hidden = cards.length === 0
+  return cards.length > 0
+}
+
 export function renderResults(result: CatalogPage, route: CatalogRoute, clearSearch: () => void) {
   const pages = Math.ceil(result.total / pageSize)
   const unit = result.total === 1 ? 'anime' : 'animes'
   byID('catalog-count').textContent = result.total >= 0 ? formatNumber(result.total) + ' ' + unit : ''
   byID('current-page').textContent = pages > 1 ? t('Página ', 'Pàgina ') + route.page + ' de ' + formatNumber(pages) : ''
   const cards = result.entries.map((anime, i) => catalogCard(anime, route, i))
+  const hasOfficial = renderOfficialResults(result.officialEntries ?? [], route)
+  byID('catalog-list-meta').hidden = !cards.length && hasOfficial
   byID('catalog-grid').replaceChildren(...cards.map(card => card.item))
   byID('catalog-status').hidden = true
-  if (!result.entries.length && route.query) showStatus(t('Sin resultados para «', 'Cap resultat per a «') + route.query + '»', t('Borrar búsqueda', 'Esborra la cerca'), clearSearch)
-  if (!result.entries.length && !route.query) showStatus(t('No hay animes en esta página.', 'No hi ha animes en aquesta pàgina.'))
+  if (!cards.length && !hasOfficial && route.query) showStatus(t('Sin resultados para «', 'Cap resultat per a «') + route.query + '»', t('Borrar búsqueda', 'Esborra la cerca'), clearSearch)
+  if (!cards.length && !hasOfficial && !route.query) showStatus(t('No hay animes en esta página.', 'No hi ha animes en aquesta pàgina.'))
   renderPagination(route, pages, result.hasNext)
   return cards
 }

@@ -47,6 +47,7 @@ var providerIntervals = map[string]time.Duration{
 	"api.themoviedb.org": 250 * time.Millisecond,
 	"api.3cat.cat":       500 * time.Millisecond,
 	"api-media.3cat.cat": 500 * time.Millisecond,
+	"www.3cat.cat":       500 * time.Millisecond,
 	"www.youtube.com":    500 * time.Millisecond,
 	"anime.fansubs.cat":  500 * time.Millisecond,
 	"jkanime.net":        500 * time.Millisecond,

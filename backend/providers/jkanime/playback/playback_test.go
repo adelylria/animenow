@@ -58,7 +58,7 @@ func TestLookupChecksTitleDateLanguageAndMEGA(t *testing.T) {
 	anime := catalog.Anime{Title: "Example", StartDate: "2017-10-03", Format: "TV"}
 	for range 2 {
 		entries, err := Lookup(t.Context(), client, anime, "1")
-		if err != nil || len(entries) != 2 || entries[0].Audio != "es" || entries[0].Language != "" || entries[1].Language != "es" || entries[1].Audio != "ja" {
+		if err != nil || len(entries) != 2 || entries[0].Audio != "es-419" || entries[0].Language != "" || entries[1].Language != "es" || entries[1].Audio != "ja" {
 			t.Fatalf("unexpected editions: count=%d, err=%v", len(entries), err)
 		}
 	}

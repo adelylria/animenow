@@ -41,8 +41,8 @@ const playbackSources: ProviderInfo[] = [
     name: '3Cat / SX3',
     url: 'https://www.3cat.cat/tv3/sx3/',
     description: [
-      'Episodios en catalán que se abren en el reproductor oficial.',
-      'Episodis en català que s’obren al reproductor oficial.',
+      'Ficha oficial de Valentina de Montblanc y episodios en catalán. El reproductor de YouTube está disponible cuando SX3 permite insertar el vídeo.',
+      'Fitxa oficial de Valentina de Montblanc i episodis en català. El reproductor de YouTube està disponible quan SX3 permet inserir el vídeo.',
     ],
   },
   {

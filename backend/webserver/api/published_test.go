@@ -114,6 +114,7 @@ func publishedFixture(t *testing.T, path string) (int, string) {
 func TestCatalogPublishedAndDetailShareFinishedSeriesDirectory(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fixtures := map[string]string{
+			"GET api.3cat.cat/v2/programestv/75816/": "",
 			"GET kitsu.app/api/edge/anime": `{"data":[
 				{"id":"51","attributes":{"canonicalTitle":"The Ashen Gear","titles":{"en_jp":"Hai no Haguruma"},
 					"startDate":"2024-04-04","subtype":"TV","status":"finished"}},

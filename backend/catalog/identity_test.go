@@ -29,3 +29,26 @@ func TestCatalogAndScheduleIdentities(t *testing.T) {
 		})
 	}
 }
+
+func TestThreeCatProgramIdentity(t *testing.T) {
+	for _, tt := range []struct {
+		id      string
+		program int
+	}{
+		{"3cat:75816", 75816},
+		{"3cat:075816", 0},
+		{"3cat:+75816", 0},
+		{"3cat:-75816", 0},
+		{"3cat:0", 0},
+		{"3cat:75816/ep", 0},
+		{"3cat:99999999999999999999", 0},
+		{"3cat:", 0},
+	} {
+		t.Run(tt.id, func(t *testing.T) {
+			got, valid := ThreeCatProgram(tt.id)
+			if got != tt.program || valid != (tt.program != 0) || ValidAnimeID(tt.id) != valid {
+				t.Fatalf("ThreeCatProgram(%q) = %d, %t", tt.id, got, valid)
+			}
+		})
+	}
+}

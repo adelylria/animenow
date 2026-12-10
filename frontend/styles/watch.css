@@ -41,6 +41,8 @@
   background: #070808;
 }
 .player-screen :is(video, iframe) { display: block; width: 100%; height: 100%; border: 0; }
+.watch-stage:has(.player-screen-youtube) { width: min(100%, max(202px, calc(var(--screen-height) * 16 / 9))); }
+.player-screen-youtube { min-height: 202px; }
 .player-screen:fullscreen { border: 0; border-radius: 0; }
 #watch-idle { background: #1d1b1a; }
 .watch-stage:has(#playback-player:not([hidden])) #watch-idle { display: none; }
@@ -97,9 +99,22 @@
 }
 #watch-versions:not([hidden]) { margin-top: 12px; }
 #watch-index-status:not([hidden]) { margin-top: 10px; color: var(--muted); overflow-wrap: anywhere; }
-.watch-track { margin-top: 13px; }
-.watch-track + .watch-track { padding-top: 13px; border-top: 1px solid var(--line); }
-.watch-track h3 { margin: 0 0 8px; color: #daccc0; font-size: .87rem; font-weight: 580; }
+.watch-language { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 13px 0 10px; }
+.watch-language label { color: #daccc0; font-size: .87rem; font-weight: 580; }
+.watch-language select {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid #554b45;
+  border-radius: 5px;
+  color: #ffedd8;
+  background: #302b28;
+  font: inherit;
+  font-size: .88rem;
+  cursor: pointer;
+}
+.watch-language select:hover:enabled { border-color: var(--accent); }
+.watch-language select:disabled { opacity: 1; cursor: default; }
 .watch-source-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .edition-action {
   min-height: 36px;

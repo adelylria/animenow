@@ -104,8 +104,10 @@ func (l *jkListing) readLanguages(selectNode *html.Node) {
 			switch {
 			case spanishSubtitleLabel(label):
 				l.languages[htmlnode.Attribute(option, "value")] = "ja"
-			case spanishDubLabel(label):
-				l.languages[htmlnode.Attribute(option, "value")] = "es"
+			default:
+				if audio := spanishDubAudio(label); audio != "" {
+					l.languages[htmlnode.Attribute(option, "value")] = audio
+				}
 			}
 		}
 	}
@@ -165,8 +167,8 @@ func (l *jkListing) megaEditions(slug, number string, allowDubs bool) []Edition 
 			continue
 		}
 		item := jkEdition(slug, l.title, number, host, id)
-		if audio == "es" {
-			item.Audio, item.Language = "es", ""
+		if audio != "ja" {
+			item.Audio, item.Language = audio, ""
 			item = item.WithCopyID(id)
 		}
 		positions[id] = len(result)
@@ -183,13 +185,21 @@ func (s jkServer) megaHost() (Host, string, error) {
 	return parseMEGA(string(raw))
 }
 
-func spanishDubLabel(label string) bool {
+// LatinAmericanSpanish is the BCP 47 tag for Latin American Spanish audio.
+// Plain "es" stays reserved for Spain's Castilian dubs.
+const LatinAmericanSpanish = "es-419"
+
+// spanishDubAudio tells Castilian dubs apart from Latin American ones, which
+// JKAnime offers in the same language selector.
+func spanishDubAudio(label string) string {
 	label = strings.NewReplacer("ñ", "n", ".", " ").Replace(strings.ToLower(label))
 	switch strings.Join(strings.Fields(label), " ") {
-	case "espanol latino", "latino", "castellano", "espanol de espana", "espanol castellano":
-		return true
+	case "castellano", "espanol de espana", "espanol castellano":
+		return "es"
+	case "espanol latino", "latino":
+		return LatinAmericanSpanish
 	}
-	return false
+	return ""
 }
 
 func spanishSubtitleLabel(label string) bool {

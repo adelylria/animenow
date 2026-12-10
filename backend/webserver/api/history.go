@@ -26,12 +26,20 @@ func RegisterHistory(mux *http.ServeMux, database *db.Service) {
 	mux.HandleFunc("PUT "+watchedPath, updateWatched(database))
 }
 
+func historySeries(id string) (string, bool) {
+	if catalog.ValidID(id) {
+		return "jk:" + id, true
+	}
+	_, official := catalog.ThreeCatProgram(id)
+	return id, official
+}
+
 func readWatched(database *db.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
-		series := query.Get("series")
+		series, valid := historySeries(query.Get("series"))
 		episodes := strings.SplitN(query.Get("episodes"), ",", maxWatchedBatch+1)
-		if !catalog.ValidID(series) || len(episodes) > maxWatchedBatch || slices.ContainsFunc(episodes, func(number string) bool {
+		if !valid || len(episodes) > maxWatchedBatch || slices.ContainsFunc(episodes, func(number string) bool {
 			return !editions.ValidEpisode(number)
 		}) {
 			http.Error(w, invalidHistoryRequest, http.StatusBadRequest)
@@ -41,7 +49,7 @@ func readWatched(database *db.Service) http.HandlerFunc {
 			http.Error(w, historyUnavailable, http.StatusServiceUnavailable)
 			return
 		}
-		watched, err := database.Watched(r.Context(), "jk:"+series, episodes)
+		watched, err := database.Watched(r.Context(), series, episodes)
 		if err != nil {
 			http.Error(w, historyUnavailable, http.StatusServiceUnavailable)
 			return
@@ -73,12 +81,16 @@ func updateWatched(database *db.Service) http.HandlerFunc {
 		defer body.Close()
 		decoder := json.NewDecoder(body)
 		decoder.DisallowUnknownFields()
-		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Watched == nil ||
-			!catalog.ValidID(input.Series) || !editions.ValidEpisode(input.Episode) {
+		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Watched == nil {
 			http.Error(w, invalidHistoryRequest, http.StatusBadRequest)
 			return
 		}
-		if database == nil || database.SetWatched(r.Context(), "jk:"+input.Series, input.Episode, *input.Watched) != nil {
+		series, valid := historySeries(input.Series)
+		if !valid || !editions.ValidEpisode(input.Episode) {
+			http.Error(w, invalidHistoryRequest, http.StatusBadRequest)
+			return
+		}
+		if database == nil || database.SetWatched(r.Context(), series, input.Episode, *input.Watched) != nil {
 			http.Error(w, historyUnavailable, http.StatusServiceUnavailable)
 			return
 		}

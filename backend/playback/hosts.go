@@ -4,6 +4,8 @@ import (
 	"regexp"
 
 	"github.com/adelylria/animenow/backend/editions"
+	"github.com/adelylria/animenow/backend/providers/trescat"
+	"github.com/adelylria/animenow/backend/providers/youtube"
 )
 
 var (
@@ -22,7 +24,7 @@ func playable(e editions.Edition) bool {
 	if e.ID == "" || !editions.ValidEpisode(e.Episode) {
 		return false
 	}
-	if e.Audio != "es" && e.Audio != "ca" && !(e.Audio == "ja" && (e.Language == "es" || e.Language == "ca")) {
+	if e.Audio != "es" && e.Audio != editions.LatinAmericanSpanish && e.Audio != "ca" && !(e.Audio == "ja" && (e.Language == "es" || e.Language == "ca")) {
 		return false
 	}
 	switch e.Host.Kind {
@@ -32,6 +34,10 @@ func playable(e editions.Edition) bool {
 		return e.Provider == string(providerJKAnime) && editions.JKPlayerURL(e.Host.Kind, e.Host.URL)
 	case "iframe":
 		return fansubsEmbed.MatchString(e.Host.URL)
+	case trescat.EmbedKind:
+		return trescat.ValidEmbed(e)
+	case youtube.EmbedKind:
+		return youtube.ValidEmbed(e)
 	case "external":
 		return ExternalURL(e.Host.URL)
 	default:

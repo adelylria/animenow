@@ -86,6 +86,12 @@
   border-radius: 1px;
 }
 
+#official-catalog { margin-block: 1rem; }
+#official-catalog-title { margin-bottom: .85rem; }
+#official-catalog .poster-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 9rem));
+}
+
 .list-meta {
   padding-block: 1rem;
   display: flex;
@@ -100,7 +106,8 @@
 
 #catalog-count { color: #e5dfd9; font-weight: 600; }
 .catalog-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-#catalog-order { margin: 0; font-size: clamp(1.05rem, 1.5vw, 1.3rem); color: #fff3da; letter-spacing: -.025em; }
+#catalog-order, #official-catalog-title { font-size: clamp(1.05rem, 1.5vw, 1.3rem); color: #fff3da; letter-spacing: -.025em; }
+#catalog-order { margin: 0; }
 
 .catalog-card { position: relative; }
 .anime-episode-count {

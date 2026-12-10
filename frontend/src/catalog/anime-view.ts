@@ -6,7 +6,7 @@ import type { PlayerPreference } from '../playback/watch'
 import { byID, button } from '../shared/dom'
 import { t } from '../shared/i18n'
 import { getAnime, type Anime } from './catalog'
-import { isJKAnimeID } from './identity'
+import { isJKAnimeID, isThreeCatID } from './identity'
 import { mountIntroduction } from './introduction'
 import { readRoute, routeHash, WatchGroup, type CatalogRoute, type WatchTarget } from './routes'
 import { renderDetail, renderSpanishSynopsis } from './views'
@@ -30,13 +30,13 @@ function renderAnimePage(state: OpenAnime, anime: Anime, detailRoute: CatalogRou
     if (state.detailReady) return state.detailReady
     renderDetail(anime)
     byID('episode-index').hidden = false
-    const fromJKAnime = isJKAnimeID(id)
-    if (!fromJKAnime) {
+    const fromKitsu = /^[1-9]\d*$/.test(id)
+    if (fromKitsu) {
       mountIntroduction(id, lifetime.signal)
       mountGuides(id, lifetime.signal)
     }
     state.detailReady = mountEpisodeIndex(byID('episode-index'), {
-      ...indexOptions, initialEpisode, onSynopsis: fromJKAnime ? undefined : renderSpanishSynopsis,
+      ...indexOptions, initialEpisode, onSynopsis: fromKitsu ? renderSpanishSynopsis : undefined,
     }, lifetime.signal).ready
     return state.detailReady
   }
@@ -112,7 +112,7 @@ export function animeViews(fromCatalog: (id: string) => Anime | undefined, retry
       renderDetail(undefined)
     }
     const { heading, status } = prepareAnimeView(watch)
-    if (!/^[1-9]\d*$/.test(id) && !isJKAnimeID(id)) {
+    if (!/^[1-9]\d*$/.test(id) && !isJKAnimeID(id) && !isThreeCatID(id)) {
       heading.textContent = t('Ficha no encontrada', 'No s’ha trobat la fitxa')
       document.title = heading.textContent + ' · animenow'
       status.textContent = ''

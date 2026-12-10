@@ -61,7 +61,7 @@ func TestPlayerControlsUseSelectedIndexAndLanguage(t *testing.T) {
 	}
 	got := read(source)
 	if len(got) != 2 || got[0].Host.URL != desu || got[0].Audio != "ja" || got[0].Language != "es" ||
-		got[1].Host.URL != magi || got[1].Audio != "es" || got[1].Language != "" || got[0].ID == got[1].ID {
+		got[1].Host.URL != magi || got[1].Audio != LatinAmericanSpanish || got[1].Language != "" || got[0].ID == got[1].ID {
 		t.Fatalf("wrong player mapping: %+v", got)
 	}
 	renewed := read(strings.ReplaceAll(source, "a.b_C-D", "new.signature"))
@@ -76,6 +76,18 @@ func TestPlayerControlsUseSelectedIndexAndLanguage(t *testing.T) {
 		items := read(strings.ReplaceAll(source, "mode_normal", mode))
 		if len(items) != 0 {
 			t.Errorf("offered players in unverified mode %q", mode)
+		}
+	}
+}
+
+func TestSpanishDubsKeepTheirRegion(t *testing.T) {
+	for label, want := range map[string]string{
+		"Castellano": "es", "Español de España": "es", "Español Castellano": "es",
+		"Español latino": LatinAmericanSpanish, "Latino": LatinAmericanSpanish, "español  Latino.": LatinAmericanSpanish,
+		"Inglés": "", "Japones Sub. Español": "",
+	} {
+		if got := spanishDubAudio(label); got != want {
+			t.Errorf("%q = %q, want %q", label, got, want)
 		}
 	}
 }

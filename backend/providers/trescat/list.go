@@ -26,12 +26,14 @@ func (s series) episodeNumber(local int) int {
 }
 
 func (video listing) publishedAt(now time.Time, zone *time.Location) bool {
-	const layout = "02/01/2006 15:04:05"
-	start, err := time.ParseInLocation(layout, video.Published, zone)
+	start, err := time.ParseInLocation(broadcastLayout, video.Published, zone)
 	if err != nil || start.After(now) {
 		return false
 	}
-	end, err := time.ParseInLocation(layout, video.Expires, zone)
+	if video.Expires == "" {
+		return true
+	}
+	end, err := time.ParseInLocation(broadcastLayout, video.Expires, zone)
 	return err == nil && end.After(now)
 }
 
@@ -49,6 +51,9 @@ func listingPage(cursor string) (int, error) {
 // List reads a single page of full episodes advertised by 3Cat. Lookup verifies
 // the selected video's media and regional availability when the viewer opens it.
 func List(ctx context.Context, client *providerhttp.Client, anime catalog.Anime, cursor string) (editions.ListPage, error) {
+	if _, ok := catalog.ThreeCatProgram(anime.ID); ok {
+		return listOfficial(ctx, client, anime, cursor)
+	}
 	s, ok := programs[anime.ID]
 	if !ok {
 		return editions.ListPage{}, nil
@@ -92,4 +97,14 @@ func List(ctx context.Context, client *providerhttp.Client, anime catalog.Anime,
 		result.Editions = append(result.Editions, e)
 	}
 	return result, nil
+}
+
+// listOfficial returns every episode of a program in 3Cat's own catalog on a
+// single page.
+func listOfficial(ctx context.Context, client *providerhttp.Client, anime catalog.Anime, cursor string) (editions.ListPage, error) {
+	if cursor != "" {
+		return editions.ListPage{}, providerhttp.ErrInvalidInput
+	}
+	items, err := officialEditions(ctx, client, anime, "")
+	return editions.ListPage{Editions: items}, err
 }

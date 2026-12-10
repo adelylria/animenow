@@ -12,15 +12,16 @@ type Anime struct {
 	StartDate       string   `json:"startDate"`
 	Status          string   `json:"status,omitempty"`
 	AlternateTitles []string `json:"-"`
-	EpisodeCount    int      `json:"-"`
+	EpisodeCount    int      `json:"episodeCount,omitempty"`
 	CatalogSlug     string   `json:"-"`
 }
 
 type CatalogPage struct {
-	Entries []Anime `json:"entries"`
-	Page    int     `json:"page"`
-	Total   int     `json:"total"`
-	HasNext bool    `json:"hasNext"`
+	Entries         []Anime `json:"entries"`
+	OfficialEntries []Anime `json:"officialEntries,omitempty"`
+	Page            int     `json:"page"`
+	Total           int     `json:"total"`
+	HasNext         bool    `json:"hasNext"`
 }
 
 type Source struct {

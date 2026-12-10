@@ -11,6 +11,16 @@ export function catalogDirectory(navigate: (restore?: boolean) => void, cancelRe
   let typing: ReturnType<typeof setTimeout> | undefined
   let previousPage: { data: CatalogPage; expires: number } | undefined
 
+  function clearResults() {
+    byID('catalog-grid').replaceChildren()
+    byID('official-catalog-grid').replaceChildren()
+    byID('official-catalog').hidden = true
+    byID('catalog-list-meta').hidden = false
+    byID('pagination').hidden = true
+    byID('catalog-status').hidden = true
+    byID('current-page').textContent = ''
+  }
+
   function focusView() {
     const state = history.state
     const cards = directory.querySelectorAll<HTMLAnchorElement>('.anime-card')
@@ -28,10 +38,7 @@ export function catalogDirectory(navigate: (restore?: boolean) => void, cancelRe
     document.title = t('Directorio de anime', 'Directori d’anime') + ' · animenow'
     search.value = route.query
     byID('catalog-order').textContent = route.query ? t('Resultados de búsqueda', 'Resultats de la cerca') : t('Estrenos recientes', 'Estrenes recents')
-    byID('catalog-grid').replaceChildren()
-    byID('pagination').hidden = true
-    byID('catalog-status').hidden = true
-    byID('current-page').textContent = ''
+    clearResults()
     byID('catalog-count').textContent = route.query ? t('Buscando…', 'S’està cercant…') : t('Cargando catálogo…', 'S’està carregant el catàleg…')
     try {
       const result = await getCatalog(route.query, route.page, signal)
@@ -64,17 +71,17 @@ export function catalogDirectory(navigate: (restore?: boolean) => void, cancelRe
     history.replaceState(null, '', routeHash(route))
     byID('catalog-count').textContent = t('Buscando…', 'S’està cercant…')
     byID('catalog-order').textContent = route.query ? t('Resultados de búsqueda', 'Resultats de la cerca') : t('Estrenos recientes', 'Estrenes recents')
-    byID('catalog-grid').replaceChildren()
-    byID('pagination').hidden = true
-    byID('catalog-status').hidden = true
-    byID('current-page').textContent = ''
+    clearResults()
     typing = setTimeout(() => navigate(false), 350)
   })
 
   return {
     show: openList,
     cancelTyping: () => clearTimeout(typing),
-    find: (id: string) => previousPage && previousPage.expires > Date.now()
-      ? previousPage.data.entries.find(entry => entry.id === id) : undefined,
+    find(id: string) {
+      if (!previousPage || previousPage.expires <= Date.now()) return
+      return previousPage.data.entries.find(entry => entry.id === id) ??
+        previousPage.data.officialEntries?.find(entry => entry.id === id)
+    },
   }
 }

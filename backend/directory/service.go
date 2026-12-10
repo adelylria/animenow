@@ -3,7 +3,11 @@ package directory
 
 import (
 	"context"
+	"errors"
 	"math"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/adelylria/animenow/backend/catalog"
 	"github.com/adelylria/animenow/backend/providerhttp"
@@ -12,6 +16,7 @@ import (
 	"github.com/adelylria/animenow/backend/providers/kitsu"
 	"github.com/adelylria/animenow/backend/providers/tenrai"
 	"github.com/adelylria/animenow/backend/providers/tmdb"
+	"github.com/adelylria/animenow/backend/providers/trescat"
 	"github.com/adelylria/animenow/backend/providers/tvmaze"
 	"github.com/adelylria/animenow/backend/providers/wikidata"
 	"github.com/adelylria/animenow/backend/providers/wikipedia"
@@ -27,12 +32,46 @@ func New(client *providerhttp.Client) *Service {
 }
 
 func (s *Service) Catalog(ctx context.Context, query string, page int) (catalog.CatalogPage, error) {
-	return s.kitsu.Catalog(ctx, query, page)
+	if page != 1 {
+		return s.kitsu.Catalog(ctx, query, page)
+	}
+	ids := trescat.OfficialIDs(query)
+	if len(ids) == 0 {
+		return s.kitsu.Catalog(ctx, query, page)
+	}
+	var official []catalog.Anime
+	var group sync.WaitGroup
+	group.Go(func() {
+		optional, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		for _, id := range ids {
+			anime, err := trescat.OfficialAnime(optional, s.client, id)
+			if err == nil {
+				official = append(official, anime)
+			}
+		}
+	})
+	result, err := s.kitsu.Catalog(ctx, query, page)
+	group.Wait()
+	if canceled := ctx.Err(); canceled != nil {
+		return catalog.CatalogPage{}, canceled
+	}
+	if err != nil {
+		if len(official) == 0 || strings.TrimSpace(query) == "" || errors.Is(err, catalog.ErrInvalidInput) {
+			return result, err
+		}
+		result = catalog.CatalogPage{Entries: []catalog.Anime{}, Page: page}
+	}
+	result.OfficialEntries = official
+	return result, nil
 }
 
 func (s *Service) Anime(ctx context.Context, id string) (catalog.Anime, error) {
 	if slug, ok := catalog.JKAnimeSlug(id); ok {
 		return jkcatalog.Series(ctx, s.client, slug)
+	}
+	if _, ok := catalog.ThreeCatProgram(id); ok {
+		return trescat.OfficialAnime(ctx, s.client, id)
 	}
 	return s.kitsu.Anime(ctx, id)
 }
@@ -41,6 +80,9 @@ func (s *Service) Anime(ctx context.Context, id string) (catalog.Anime, error) {
 // happen separately so a slow provider cannot delay the initial episode list.
 func (s *Service) Sources(ctx context.Context, id string) ([]catalog.Source, error) {
 	if _, ok := catalog.JKAnimeSlug(id); ok {
+		return []catalog.Source{}, nil
+	}
+	if _, ok := catalog.ThreeCatProgram(id); ok {
 		return []catalog.Source{}, nil
 	}
 	m, err := s.kitsu.Mappings(ctx, id)
@@ -93,6 +135,9 @@ func (s *Service) Episodes(ctx context.Context, id, source string, page int) (ca
 
 func (s *Service) Introduction(ctx context.Context, id string) (catalog.Introduction, error) {
 	if _, ok := catalog.JKAnimeSlug(id); ok {
+		return catalog.Introduction{}, nil
+	}
+	if _, ok := catalog.ThreeCatProgram(id); ok {
 		return catalog.Introduction{}, nil
 	}
 	m, err := s.kitsu.Mappings(ctx, id)

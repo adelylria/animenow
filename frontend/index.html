@@ -68,7 +68,11 @@
             placeholder="Buscar anime por título" data-ca-placeholder="Cerca anime per títol" maxlength="160" autocomplete="off">
         </label>
       </div>
-      <div class="list-meta">
+      <section id="official-catalog" aria-labelledby="official-catalog-title" hidden>
+        <h2 id="official-catalog-title" data-ca="Catàleg oficial">Catálogo oficial</h2>
+        <ul class="poster-grid" id="official-catalog-grid" aria-labelledby="official-catalog-title"></ul>
+      </section>
+      <div id="catalog-list-meta" class="list-meta">
         <div class="catalog-summary">
           <h2 id="catalog-order">Estrenos recientes</h2>
           <output id="catalog-count" aria-live="polite">Cargando catálogo…</output>

@@ -36,6 +36,10 @@ func TestHistoryRoutesKeepExactPublishedEpisodeKeys(t *testing.T) {
 	checkHistoryJSON(t, mux, "?series=43&episodes=2.50,2.5", `{"watched":["2.5"]}`)
 	checkHistoryUpdate(t, mux, `{"series":"42","episode":"2.50","watched":false}`, http.StatusNoContent)
 	checkHistoryJSON(t, mux, "?series=42&episodes=2.50,2.5", `{"watched":[]}`)
+
+	checkHistoryUpdate(t, mux, `{"series":"3cat:75816","episode":"1","watched":true}`, http.StatusNoContent)
+	checkHistoryJSON(t, mux, "?series=3cat%3A75816&episodes=1,2", `{"watched":["1"]}`)
+	checkHistoryJSON(t, mux, "?series=75816&episodes=1", `{"watched":[]}`)
 }
 
 func checkHistoryJSON(t *testing.T, handler http.Handler, query, want string) {
@@ -65,6 +69,7 @@ func TestHistoryRoutesRejectInvalidQueries(t *testing.T) {
 	RegisterHistory(mux, nil)
 	for _, query := range []string{
 		"?series=jk:42&episodes=1",
+		"?series=3cat:075816&episodes=1",
 		"?series=042&episodes=1",
 		"?series=42&episodes=1,,2",
 		"?series=42&episodes=1.0001",
