@@ -2,9 +2,17 @@ import { EpisodeGroup, validEpisode } from '../playback/editions'
 import { readFilter, writeFilter, type CatalogFilter } from './filters'
 import { episodeNumber } from './identity'
 
-export const Section = { Home: 'inicio', Directory: 'catalogo', Schedule: 'horario', Settings: 'ajustes' } as const
+export const Section = { Home: 'inicio', Library: 'mi-lista', Directory: 'catalogo', Schedule: 'horario', Settings: 'ajustes' } as const
 export type Section = typeof Section[keyof typeof Section]
-export type ScheduleSection = typeof Section.Home | typeof Section.Schedule
+/** The pages besides the directory that open anime: Inicio, Mi lista and Horario. */
+export type ListSection = typeof Section.Home | typeof Section.Library | typeof Section.Schedule
+type PageSection = Exclude<Section, typeof Section.Directory>
+
+const pageSections: ReadonlySet<string> = new Set([Section.Home, Section.Library, Section.Schedule, Section.Settings])
+
+function isPageSection(section: string): section is PageSection {
+  return pageSections.has(section)
+}
 export const WatchGroup = { ...EpisodeGroup, Published: 'indice' } as const
 export type WatchGroup = typeof WatchGroup[keyof typeof WatchGroup]
 
@@ -14,7 +22,7 @@ export interface WatchTarget {
 }
 
 export interface CatalogRoute {
-  section?: Exclude<Section, typeof Section.Directory>
+  section?: PageSection
   query: string
   page: number
   id?: string
@@ -39,7 +47,7 @@ export function readRoute(hash: string): CatalogRoute {
   const [path, search] = hash.slice(1).split('?', 2)
   const params = new URLSearchParams(search)
   const section = path.slice(1)
-  if (path.startsWith('/') && (section === Section.Home || section === Section.Schedule || section === Section.Settings)) {
+  if (path.startsWith('/') && isPageSection(section)) {
     return { query: '', page: 1, section }
   }
   const page = Number(params.get('p'))

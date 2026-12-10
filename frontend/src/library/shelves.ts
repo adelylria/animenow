@@ -2,6 +2,7 @@ import '../../styles/library.css'
 import { routeHash, WatchGroup } from '../catalog/routes'
 import { button, el } from '../shared/dom'
 import { t } from '../shared/i18n'
+import { shortcutLink } from '../shared/page'
 import { poster } from '../shared/poster'
 import {
   dismiss, setFollowing, upcomingEpisodes, upcomingKey,
@@ -124,8 +125,8 @@ function leftMessage(shelf: Shelf, title: string) {
 }
 
 function shelfSection(shelf: Shelf, entries: LibraryEntry[], cards: Card[], signal: AbortSignal) {
-  const section = el('section', 'home-section library-section')
-  const heading = el('h2', 'home-section-title', shelf === Shelf.Continue ? t('Seguir viendo', 'Continua mirant') : t('Mi lista', 'La meva llista'))
+  const section = el('section', 'library-section')
+  const heading = el('h2', 'shelf-title', shelf === Shelf.Continue ? t('Seguir viendo', 'Continua mirant') : t('Series que sigues', 'Sèries que segueixes'))
   heading.id = 'library-' + shelf
   heading.tabIndex = -1
   section.setAttribute('aria-labelledby', heading.id)
@@ -163,21 +164,22 @@ function shelfSection(shelf: Shelf, entries: LibraryEntry[], cards: Card[], sign
   return section
 }
 
+function emptyLibrary() {
+  const note = el('p', 'library-empty', t(
+    'Aquí aparecerán los episodios que empieces y las series que sigas con «☆\u00a0Seguir» desde su ficha.',
+    'Aquí apareixeran els episodis que comencis i les sèries que segueixis amb «☆\u00a0Segueix» des de la seva fitxa.'))
+  return [note, shortcutLink(t('Explorar el directorio', 'Explora el directori'), '#/catalogo')]
+}
+
 /**
  * Shows the episodes in progress and the followed series. The following
  * episodes resolve in the background, so the page never waits for them.
  */
-export function mountLibrary(container: HTMLElement, entries: LibraryEntry[] | undefined, signal: AbortSignal) {
-  if (!entries) {
-    container.replaceChildren()
-    return
-  }
+export function mountShelves(container: HTMLElement, entries: LibraryEntry[], signal: AbortSignal) {
   const watching = entries.filter(entry => entry.continue).slice(0, continueLimit)
   const following = entries.filter(entry => entry.following)
   if (!watching.length && !following.length) {
-    container.replaceChildren(el('p', 'library-empty', t(
-      'Aquí aparecerán los episodios que empieces y las series que sigas con «☆ Seguir» desde su ficha.',
-      'Aquí apareixeran els episodis que comencis i les sèries que segueixis amb «☆ Segueix» des de la seva fitxa.')))
+    container.replaceChildren(...emptyLibrary())
     return
   }
   const cards: Card[] = []

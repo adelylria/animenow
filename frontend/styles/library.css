@@ -1,7 +1,6 @@
-/* Library shelves on Inicio, and the follow marks shared with the schedule cards. */
-.home-library { display: grid; gap: clamp(1.6rem, 3vw, 2.6rem); }
-.home-library:not(:empty) { margin-bottom: clamp(1.6rem, 3vw, 2.6rem); }
-.home-section-title {
+/* The shelves of Mi lista, and the follow marks shared with the schedule cards. */
+.library-section + .library-section { margin-top: clamp(1.6rem, 3vw, 2.6rem); }
+.shelf-title {
   margin: 0 0 .9rem;
   color: #fff3da;
   font-size: clamp(1.15rem, 1.7vw, 1.55rem);
@@ -9,8 +8,8 @@
   letter-spacing: -.025em;
   overflow-wrap: anywhere;
 }
-.home-section-title:focus { outline: none; }
-.library-empty { max-width: 62ch; color: var(--muted); line-height: 1.55; }
+.shelf-title:focus { outline: none; }
+.library-empty { max-width: 62ch; margin-bottom: 1.1rem; color: var(--muted); line-height: 1.55; }
 
 .library-item { position: relative; }
 .library-next { color: #e8cdb9; }

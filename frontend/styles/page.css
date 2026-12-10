@@ -1,0 +1,37 @@
+/* The heading, body and states shared by the section pages: Inicio, Mi lista and Horario. */
+.page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1.15rem 2rem;
+  padding-block: clamp(2rem, 5vw, 4.5rem) clamp(1.3rem, 3vw, 2.2rem);
+}
+.page-subtitle {
+  margin-top: .65rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.page-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 2.6rem;
+  padding: .5rem .85rem;
+  border: 1px solid #6c4a3c;
+  border-radius: .5rem;
+  color: #ffb79b;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.page-shortcut:hover { background: #312722; border-color: var(--accent); }
+.page-body {
+  padding-top: clamp(1rem, 2vw, 1.5rem);
+  border-top: 1px solid var(--line);
+}
+.page-status { color: var(--muted); }
+.page-retry { margin-top: .7rem; }
+
+@media (max-width: 500px) {
+  .page-heading { padding-block: 1.35rem 1rem; }
+}

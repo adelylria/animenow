@@ -28,8 +28,9 @@ Para actualizar desde la aplicación, abre **Ajustes → Buscar actualizaciones*
 
 ## Qué puedes hacer
 
-- Buscar series por título y consultar sus sinopsis y capítulos publicados.
+- Buscar series por título, filtrar el directorio por género, año y formato, y consultar sus sinopsis y capítulos publicados.
 - Abrir un episodio desde Inicio o encontrar la ficha de una serie en el horario semanal.
+- Seguir series en **Mi lista**, retomar cada episodio donde lo dejaste y pasar al siguiente al terminar.
 - Elegir entre japonés con subtítulos y doblajes en español o catalán, según la disponibilidad de cada capítulo.
 - Marcar capítulos como vistos y cambiar el idioma de la interfaz entre español y catalán.
 

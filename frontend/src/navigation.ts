@@ -1,12 +1,30 @@
 import { animeViews } from './catalog/anime-view'
 import { catalogDirectory } from './catalog/directory'
 import { isJKAnimeID } from './catalog/identity'
-import { readRoute, routeHash, Section, type CatalogRoute, type ScheduleSection } from './catalog/routes'
-import { mountHome } from './home/view'
-import { mountTimetable } from './schedule/views'
+import { readRoute, routeHash, Section, type CatalogRoute, type ListSection } from './catalog/routes'
+import { mountLibraryView } from './library/view'
+import { mountHome, mountTimetable } from './schedule/views'
 import { renderSettings } from './settings/view'
 import { byID } from './shared/dom'
 import { t } from './shared/i18n'
+
+interface ListPage {
+  root: string
+  title: () => string
+  back: () => string
+  mount: (root: HTMLElement, signal: AbortSignal) => Promise<void>
+}
+
+/** The pages besides the directory that open anime, and the way back to each one. */
+const listPages: Record<ListSection, ListPage> = {
+  [Section.Home]: { root: 'home', title: () => t('Inicio', 'Inici'), back: () => t('Volver a Inicio', "Torna a l'inici"), mount: mountHome },
+  [Section.Library]: { root: 'library', title: () => t('Mi lista', 'La meva llista'), back: () => t('Volver a Mi lista', 'Torna a la meva llista'), mount: mountLibraryView },
+  [Section.Schedule]: { root: 'timetable', title: () => t('Horario semanal', 'Horari setmanal'), back: () => t('Volver a Horario', "Torna a l'horari"), mount: mountTimetable },
+}
+
+function isListSection(section: unknown): section is ListSection {
+  return typeof section === 'string' && Object.hasOwn(listPages, section)
+}
 
 function saveReturnPosition(link: HTMLAnchorElement) {
   const episodeLink = link.closest('#episode-index')
@@ -37,17 +55,17 @@ function followLink(link: HTMLAnchorElement, navigate: () => void) {
     const returnHash = location.hash
     saveReturnPosition(link)
     const section = activeSection(readRoute(returnHash))
-    history.pushState({ returnHash, scheduleOrigin: readRoute(link.hash).id === undefined ? undefined : section }, '', link.hash)
+    history.pushState({ returnHash, listOrigin: readRoute(link.hash).id === undefined ? undefined : section }, '', link.hash)
   }
   navigate()
 }
 
-// An anime belongs to the section it was opened from. Inicio and Horario
-// open any series; only the directory lists none of JKAnime's own.
+// An anime belongs to the section it was opened from. Inicio, Mi lista and
+// Horario open any series; only the directory lists none of JKAnime's own.
 function activeSection(route: CatalogRoute): Section {
   if (route.section) return route.section
-  const origin = history.state?.scheduleOrigin
-  if (origin === Section.Home || origin === Section.Schedule) return origin
+  const origin = history.state?.listOrigin
+  if (isListSection(origin)) return origin
   if (!isJKAnimeID(route.id)) return Section.Directory
   return route.watch ? Section.Home : Section.Schedule
 }
@@ -62,24 +80,24 @@ function updateAnimeLinks(route: CatalogRoute, section: Section) {
   const detail = routeHash({ ...route, watch: undefined })
   const source = history.state?.returnHash ?? ''
   const previous = readRoute(source)
-  const homeEpisode = section === Section.Home && previous.section === Section.Home && !!route.watch
-  const backHome = t('Volver a Inicio', "Torna a l'inici")
-  setBackLink('back-to-detail', homeEpisode ? source : detail, homeEpisode ? backHome : t('Volver a la ficha', 'Torna a la fitxa'))
+  const list = isListSection(section) ? listPages[section] : undefined
+  // An episode opened straight from a list goes back to that list.
+  const listEpisode = list && previous.section === section && route.watch ? list : undefined
+  setBackLink('back-to-detail', listEpisode ? source : detail, listEpisode ? listEpisode.back() : t('Volver a la ficha', 'Torna a la fitxa'))
   const extra = byID<HTMLAnchorElement>('watch-detail-link')
-  extra.hidden = !homeEpisode
+  extra.hidden = !listEpisode
   extra.href = detail
-  if (section === Section.Directory) {
+  if (!list) {
     setBackLink('back-to-catalog', routeHash({ ...route, id: undefined, watch: undefined }), t('Volver al catálogo', 'Torna al catàleg'))
   } else if (previous.id === route.id && previous.watch) {
     setBackLink('back-to-catalog', source, t('Volver al episodio', "Torna a l'episodi"))
   } else {
-    setBackLink('back-to-catalog', '#/' + section, section === Section.Home ? backHome : t('Volver a Horario', "Torna a l'horari"))
+    setBackLink('back-to-catalog', '#/' + section, list.back())
   }
 }
 
 function displayRoute(route: CatalogRoute) {
-  byID('home').hidden = route.section !== Section.Home
-  byID('timetable').hidden = route.section !== Section.Schedule
+  for (const [section, page] of Object.entries(listPages)) byID(page.root).hidden = route.section !== section
   byID('settings').hidden = route.section !== Section.Settings
   byID('directory').hidden = !!route.section || route.id !== undefined
   byID('detail').hidden = route.id === undefined || !!route.watch
@@ -92,12 +110,11 @@ function displayRoute(route: CatalogRoute) {
   }
 }
 
-async function openSchedule(section: ScheduleSection, signal: AbortSignal, restore: boolean) {
-  const home = section === Section.Home
-  const root = byID(home ? 'home' : 'timetable')
-  document.title = (home ? t('Inicio', 'Inici') : t('Horario semanal', 'Horari setmanal')) + ' · animenow'
-  const mount = home ? mountHome : mountTimetable
-  await mount(root, signal)
+async function openList(section: ListSection, signal: AbortSignal, restore: boolean) {
+  const page = listPages[section]
+  const root = byID(page.root)
+  document.title = page.title() + ' · animenow'
+  await page.mount(root, signal)
   if (!restore || signal.aborted) return
   const link = [...root.querySelectorAll<HTMLAnchorElement>('a[data-id]')]
     .find(anchor => anchor.dataset.id === history.state?.focusID)
@@ -131,8 +148,8 @@ export function mountApp(onFirstView?: (signal: AbortSignal) => Promise<void>) {
     if (restore && !history.state?.scroll) scrollTo(0, 0)
     if (route.id === undefined) {
       anime.leave()
-      if (route.section === Section.Settings) openSettings(restore, signal)
-      else if (route.section) await openSchedule(route.section, signal, restore)
+      if (isListSection(route.section)) await openList(route.section, signal, restore)
+      else if (route.section === Section.Settings) openSettings(restore, signal)
       else await directory.show(route, signal, restore)
     } else {
       await anime.show(route, route.id, signal, restore)

@@ -34,6 +34,14 @@ test('routes keep the filter between the query and the page', () => {
   assert.equal(readRoute('#/catalogo?genre=unknown').filter, undefined)
 })
 
+test('each section page has its own route', () => {
+  for (const section of ['inicio', 'mi-lista', 'horario', 'ajustes']) {
+    assert.deepEqual(readRoute('#/' + section), { query: '', page: 1, section })
+    assert.equal(routeHash({ query: '', page: 1, section }), '#/' + section)
+  }
+  assert.equal(readRoute('#/mi-lista-antigua').section, undefined, 'an unknown page opens the directory')
+})
+
 test('offers every genre once and the years newest first', () => {
   const slugs = genreChoices().map(([slug]) => slug)
   assert.equal(new Set(slugs).size, slugs.length)
