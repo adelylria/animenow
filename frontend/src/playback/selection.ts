@@ -1,15 +1,38 @@
 import { t } from '../shared/i18n'
 import { getJSON } from '../shared/api'
-import { canOpen, Host, isOfficialEmbed, playerName, Provider, type Edition, type EpisodeOption, type PlaybackResult } from './editions'
+import { within } from '../shared/async'
+import { button, el } from '../shared/dom'
+import type { Position } from '../library/api'
+import {
+  canOpen, Host, isOfficialEmbed, playerName, Provider, reportsProgress,
+  type Edition, type EpisodeOption, type ListedEdition, type PlaybackResult,
+} from './editions'
 import { playEdition } from './player'
+import { formatPosition, resumeFrom, trackProgress } from './progress'
+import type { EpisodeViewing } from './viewing'
 
 interface Choice extends EpisodeOption {
   action: HTMLButtonElement
   remove(): void
 }
 
+// Playback never waits longer than this for the saved position.
+const positionWait = 4000
+
+async function startFor(edition: Edition, saved: Promise<Position | undefined>) {
+  return reportsProgress(edition.host.kind) ? resumeFrom(await within(saved, positionWait)) : 0
+}
+
+function matchesChoice(candidate: Edition, edition: ListedEdition, source: Provider) {
+  return candidate.id === edition.id && candidate.episode === edition.episode &&
+    candidate.provider === edition.provider && candidate.audio === edition.audio && candidate.language === edition.language &&
+    (candidate.host?.kind === edition.host.kind ||
+      (isOfficialEmbed(candidate.host?.kind) && source === Provider.ThreeCat && edition.host.kind === Host.External)) &&
+    canOpen(candidate)
+}
+
 export function playbackSelection(base: string, signal: AbortSignal, stage: HTMLElement, feedback: HTMLElement,
-  selected: (choice?: Choice, kind?: Host) => void, markWatched: () => Promise<void>) {
+  selected: (choice?: Choice, kind?: Host) => void, viewing: EpisodeViewing) {
   let verifying: AbortController | undefined
   let session: AbortController | undefined
   function closePlayer() {
@@ -38,7 +61,15 @@ export function playbackSelection(base: string, signal: AbortSignal, stage: HTML
     }
   }
 
-  async function play(verified: Edition, choice: Choice) {
+  function offerRestart(notice: HTMLElement, seek: (seconds: number) => void) {
+    notice.append(' ', button(t('Empezar desde el principio', 'Comença des del principi'), () => {
+      seek(0)
+      notice.remove()
+      stage.querySelector<HTMLElement>('video, iframe')?.focus({ preventScroll: true })
+    }, 'subtle-action'))
+  }
+
+  async function play(verified: Edition, choice: Choice, start: number) {
     closePlayer()
     session = new AbortController()
     const active = session.signal
@@ -57,17 +88,24 @@ export function playbackSelection(base: string, signal: AbortSignal, stage: HTML
         if (!active.aborted) feedback.textContent = openError()
       }
     } : undefined
-    playEdition(stage, verified, verified.episode, active, () => {
+    const notice = start > 0 ? el('span', 'player-resume',
+      t(' · Continúas donde lo dejaste (', ' · Continues on ho vas deixar (') + formatPosition(start) + ')') : undefined
+    const events = trackProgress({
+      save: position => viewing.savePosition(position),
+      completed: () => {
+        viewing.markWatched().catch(() => {
+          if (!active.aborted) feedback.textContent = t('No se pudo guardar el episodio como visto.', 'No s’ha pogut desar l’episodi com a vist.')
+        })
+      },
+      ended: () => viewing.ended(stage, active),
+      seekable: notice ? seek => offerRestart(notice, seek) : undefined,
+    }, start, active)
+    playEdition(stage, verified, { signal: active, events, notice, openOfficial, close: () => {
       verifying?.abort()
       closePlayer()
       selected()
       choice.action.focus()
-    }, () => {
-      void markWatched().catch(() => {
-        if (!active.aborted) feedback.textContent = t('El episodio terminó, pero no se pudo guardar como visto.',
-          'El capítol ha acabat, però no s’ha pogut desar com a vist.')
-      })
-    }, openOfficial)
+    } })
   }
 
   return async (choice: Choice) => {
@@ -76,6 +114,8 @@ export function playbackSelection(base: string, signal: AbortSignal, stage: HTML
     verifying?.abort()
     verifying = new AbortController()
     const active = verifying.signal
+    // The saved position loads while the episode is checked.
+    const saved = viewing.position(active).catch(() => undefined)
     const query = new URLSearchParams({ episode: edition.episode, provider: source, edition: edition.id })
     const name = playerName(edition)
     action.setAttribute('aria-busy', 'true')
@@ -83,13 +123,10 @@ export function playbackSelection(base: string, signal: AbortSignal, stage: HTML
     try {
       const data = await getJSON<PlaybackResult>(base + '?' + query, active, result => !result.unavailable?.length)
       if (active.aborted) return
-      const match = data.editions?.find(candidate => candidate.id === edition.id && candidate.episode === edition.episode &&
-        candidate.provider === edition.provider && candidate.audio === edition.audio && candidate.language === edition.language &&
-        (candidate.host?.kind === edition.host.kind ||
-          (isOfficialEmbed(candidate.host?.kind) && source === Provider.ThreeCat && edition.host.kind === Host.External)) &&
-        canOpen(candidate))
+      const match = data.editions?.find(candidate => matchesChoice(candidate, edition, source))
       if (match) {
-        await play(match, choice)
+        const start = await startFor(match, saved)
+        if (!active.aborted) await play(match, choice, start)
       } else if (data.unavailable?.length) {
         throw new Error(t('No se pudo comprobar la reproducción.', 'No s’ha pogut comprovar la reproducció.'))
       } else {

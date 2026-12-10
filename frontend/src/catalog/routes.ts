@@ -1,4 +1,5 @@
 import { EpisodeGroup, validEpisode } from '../playback/editions'
+import { readFilter, writeFilter, type CatalogFilter } from './filters'
 import { episodeNumber } from './identity'
 
 export const Section = { Home: 'inicio', Directory: 'catalogo', Schedule: 'horario', Settings: 'ajustes' } as const
@@ -18,6 +19,8 @@ export interface CatalogRoute {
   page: number
   id?: string
   watch?: WatchTarget
+  /** The directory's filter, kept while an anime opened from it is shown. */
+  filter?: CatalogFilter
 }
 
 function decodeAnimeID(value: string) {
@@ -51,13 +54,14 @@ export function readRoute(hash: string): CatalogRoute {
       watch = { number: episodeNumber(id, number), group }
     }
   }
-  return { query: params.get('q') ?? '', page: Number.isSafeInteger(page) && page > 0 ? page : 1, id, watch }
+  return { query: params.get('q') ?? '', page: Number.isSafeInteger(page) && page > 0 ? page : 1, id, watch, filter: readFilter(params) }
 }
 
-export function routeHash({ query, page, id, watch, section }: CatalogRoute) {
+export function routeHash({ query, page, id, watch, section, filter }: CatalogRoute) {
   if (section) return '#/' + section
   const params = new URLSearchParams()
   if (query) params.set('q', query)
+  writeFilter(params, filter)
   if (page > 1) params.set('p', String(page))
   let path = id === undefined ? '/' + Section.Directory : '/anime/' + encodeURIComponent(id)
   if (id !== undefined && watch) path += '/episodio/' + watch.number + '/' + watch.group

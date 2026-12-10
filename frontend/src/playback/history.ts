@@ -1,4 +1,4 @@
-const endpoint = '/api/history/watched'
+import { readWatched, saveSeries, setWatched, type SeriesSnapshot } from '../library/api'
 
 interface EpisodeState {
   watched?: boolean
@@ -7,7 +7,7 @@ interface EpisodeState {
 }
 
 // Both indexes for an open anime share the same persisted state and pending reads.
-export function watchedHistory(lifetime: AbortSignal) {
+export function watchedHistory(lifetime: AbortSignal, snapshot: (series: string) => Promise<SeriesSnapshot>) {
   const episodes = new Map<string, EpisodeState>()
   const listeners = new Set<() => void>()
 
@@ -32,15 +32,13 @@ export function watchedHistory(lifetime: AbortSignal) {
   }
 
   async function read(series: string, entries: Map<string, EpisodeState>) {
-    const query = new URLSearchParams({ series, episodes: [...entries.keys()].join(',') })
-    const response = await fetch(endpoint + '?' + query, { signal: lifetime, cache: 'no-store' })
-    if (!response.ok) throw new Error('Watched history could not be read')
-    const data = await response.json() as { watched?: unknown }
+    const data = await readWatched(series, entries.keys(), lifetime)
     if (!Array.isArray(data?.watched)) throw new Error('Invalid watched history')
-    lifetime.throwIfAborted()
     const watched = new Set(data.watched)
     for (const [number, state] of entries) state.watched ??= watched.has(number)
     notify()
+    // Marks made before the library existed join it the first time they are seen.
+    if (watched.size && data.saved === false) void saveSeries(() => snapshot(series)).catch(() => {})
   }
 
   async function load(series: string, numbers: Iterable<string>) {
@@ -68,12 +66,7 @@ export function watchedHistory(lifetime: AbortSignal) {
     state.saving = true
     notify()
     try {
-      const response = await fetch(endpoint, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ series, episode: number, watched }),
-      })
-      if (response.status !== 204) throw new Error('Watched history could not be saved')
+      await setWatched(() => snapshot(series), number, watched)
       state.watched = watched
     } finally {
       delete state.saving

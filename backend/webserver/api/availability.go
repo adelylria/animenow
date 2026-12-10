@@ -50,6 +50,6 @@ func catalogAvailability(manual manualCount, auto automaticCount) http.HandlerFu
 			}
 		}
 		unknown := availability.AutoAvailability{Availability: availability.Availability{Status: availability.AvailabilityUnknown}}
-		return catalogBatch(r.Context(), batch.ids, unknown, lookup)
+		return scatterGather(r.Context(), batch.ids, unknown, lookup)
 	})
 }

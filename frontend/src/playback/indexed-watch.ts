@@ -4,6 +4,7 @@ import { animePath, episodeNumber } from '../catalog/identity'
 import { getJSON } from '../shared/api'
 import { button, byID, el } from '../shared/dom'
 import { EpisodeGroup, groupFor, groupName, knownPlayer, providerFor, trackFor, trackGroup, type EpisodeOption, type ListedEdition } from './editions'
+import type { EpisodeViewing } from './viewing'
 import { mountWatch, type PlayerPreference } from './watch'
 
 interface EpisodeSources {
@@ -12,7 +13,7 @@ interface EpisodeSources {
 }
 
 export function mountIndexedWatch(anime: Anime, number: string, signal: AbortSignal, preference: PlayerPreference,
-  markWatched: () => Promise<void>, requestedGroup?: EpisodeGroup) {
+  viewing: EpisodeViewing, requestedGroup?: EpisodeGroup) {
   const versions = byID('watch-versions')
   const status = byID('watch-index-status')
   const message = byID('watch-message')
@@ -45,7 +46,7 @@ export function mountIndexedWatch(anime: Anime, number: string, signal: AbortSig
     for (const control of versions.querySelectorAll('button')) {
       control.setAttribute('aria-pressed', String(control.dataset.group === group))
     }
-    refreshControls = mountWatch(anime.id, group, options, player.signal, preference, markWatched)
+    refreshControls = mountWatch(anime.id, group, options, player.signal, preference, viewing)
   }
 
   function showRetry() {

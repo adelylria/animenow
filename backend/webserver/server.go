@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/adelylria/animenow/backend/db"
+	"github.com/adelylria/animenow/backend/library"
 	"github.com/adelylria/animenow/backend/preferences"
 	"github.com/adelylria/animenow/backend/webserver/api"
 )
@@ -47,7 +48,7 @@ func Start(assets fs.FS, openURL func(string) error, updates api.UpdateService) 
 	mux := http.NewServeMux()
 	registerAssets(mux, assets)
 	routes.Register(mux, preferences.Open(configPath), openURL)
-	api.RegisterHistory(mux, server.database)
+	api.RegisterLibrary(mux, library.New(server.database))
 	if updates != nil {
 		api.RegisterUpdates(mux, server.URL, updates)
 	}

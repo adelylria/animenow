@@ -2,7 +2,8 @@ import { animeViews } from './catalog/anime-view'
 import { catalogDirectory } from './catalog/directory'
 import { isJKAnimeID } from './catalog/identity'
 import { readRoute, routeHash, Section, type CatalogRoute, type ScheduleSection } from './catalog/routes'
-import { mountProgramming, mountTimetable } from './schedule/views'
+import { mountHome } from './home/view'
+import { mountTimetable } from './schedule/views'
 import { renderSettings } from './settings/view'
 import { byID } from './shared/dom'
 import { t } from './shared/i18n'
@@ -29,22 +30,25 @@ function followLink(link: HTMLAnchorElement, navigate: () => void) {
     return
   }
   if (link.hash === location.hash) return
-  if (link.closest('.watch-sidebar')) {
+  // Moving between episodes keeps the way back to where the viewer came from.
+  if (link.closest('.watch-sidebar') || link.dataset.replace !== undefined) {
     history.replaceState(history.state, '', link.hash)
   } else {
     const returnHash = location.hash
     saveReturnPosition(link)
     const section = activeSection(readRoute(returnHash))
-    history.pushState({ returnHash, scheduleOrigin: isJKAnimeID(readRoute(link.hash).id) ? section : undefined }, '', link.hash)
+    history.pushState({ returnHash, scheduleOrigin: readRoute(link.hash).id === undefined ? undefined : section }, '', link.hash)
   }
   navigate()
 }
 
+// An anime belongs to the section it was opened from. Inicio and Horario
+// open any series; only the directory lists none of JKAnime's own.
 function activeSection(route: CatalogRoute): Section {
   if (route.section) return route.section
-  if (!isJKAnimeID(route.id)) return Section.Directory
   const origin = history.state?.scheduleOrigin
   if (origin === Section.Home || origin === Section.Schedule) return origin
+  if (!isJKAnimeID(route.id)) return Section.Directory
   return route.watch ? Section.Home : Section.Schedule
 }
 
@@ -74,7 +78,7 @@ function updateAnimeLinks(route: CatalogRoute, section: Section) {
 }
 
 function displayRoute(route: CatalogRoute) {
-  byID('programming').hidden = route.section !== Section.Home
+  byID('home').hidden = route.section !== Section.Home
   byID('timetable').hidden = route.section !== Section.Schedule
   byID('settings').hidden = route.section !== Section.Settings
   byID('directory').hidden = !!route.section || route.id !== undefined
@@ -90,9 +94,9 @@ function displayRoute(route: CatalogRoute) {
 
 async function openSchedule(section: ScheduleSection, signal: AbortSignal, restore: boolean) {
   const home = section === Section.Home
-  const root = byID(home ? 'programming' : 'timetable')
-  document.title = (home ? t('Programación', 'Programació') : t('Horario semanal', 'Horari setmanal')) + ' · animenow'
-  const mount = home ? mountProgramming : mountTimetable
+  const root = byID(home ? 'home' : 'timetable')
+  document.title = (home ? t('Inicio', 'Inici') : t('Horario semanal', 'Horari setmanal')) + ' · animenow'
+  const mount = home ? mountHome : mountTimetable
   await mount(root, signal)
   if (!restore || signal.aborted) return
   const link = [...root.querySelectorAll<HTMLAnchorElement>('a[data-id]')]
@@ -148,7 +152,7 @@ export function mountApp(onFirstView?: (signal: AbortSignal) => Promise<void>) {
     followLink(link, navigate)
   })
   globalThis.addEventListener('hashchange', () => void navigate())
-  if (!location.hash) history.replaceState(null, '', '#/' + Section.Directory)
+  if (!location.hash) history.replaceState(null, '', '#/' + Section.Home)
   void navigate(Boolean(history.state?.focusID || history.state?.scroll))
 
   return async () => {

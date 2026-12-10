@@ -82,6 +82,34 @@
   padding-block: 4px;
 }
 .player-head > span { color: var(--muted); font-size: .87rem; overflow-wrap: anywhere; }
+.player-resume .subtle-action { min-height: 0; padding-block: 0; font-size: inherit; }
+.next-countdown {
+  position: absolute;
+  inset: auto clamp(10px, 2vw, 22px) clamp(52px, 12%, 76px) auto;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .9rem;
+  max-width: calc(100% - 20px);
+  padding: .8rem 1rem;
+  border: 1px solid #6c4a3c;
+  border-radius: 10px;
+  background: #1b1918f2;
+  box-shadow: 0 6px 22px #0009;
+  color: #fff1db;
+}
+.next-countdown p { flex-basis: 100%; font-weight: 650; font-variant-numeric: tabular-nums; }
+.next-countdown-now {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #22140f;
+  font-weight: 700;
+}
+.next-countdown-now:hover { background: #ffad8c; }
 .watch-sources, .watch-sidebar {
   padding: clamp(1rem, 1.8vw, 1.5rem);
   border: 1px solid var(--line);

@@ -86,6 +86,22 @@
   border-radius: 1px;
 }
 
+.catalog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; max-width: 100%; }
+.catalog-filter {
+  max-width: 100%;
+  min-height: 2.4rem;
+  padding: .35rem .7rem;
+  border: 1px solid #6b5a4f;
+  border-radius: 7px;
+  background: #221f1ef0;
+  color: #fff2dc;
+  font: inherit;
+  font-size: .88rem;
+  cursor: pointer;
+}
+.catalog-filter:hover { border-color: var(--accent); }
+.catalog-filters-clear { color: #ffcfb8; }
+
 #official-catalog { margin-block: 1rem; }
 #official-catalog-title { margin-bottom: .85rem; }
 #official-catalog .poster-grid {

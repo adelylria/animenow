@@ -35,12 +35,13 @@ func (s *Service) Watched(ctx context.Context, series string, episodes []string)
 	return watched, nil
 }
 
-// SetWatched commits the requested state before returning.
-func (s *Service) SetWatched(ctx context.Context, series, episode string, watched bool) error {
-	query := "DELETE FROM watched_episodes WHERE series = ? AND episode = ?"
-	if watched {
-		query = "INSERT INTO watched_episodes(series, episode) VALUES (?, ?) ON CONFLICT(series, episode) DO NOTHING"
+// SetWatched adds or removes a mark. Marking an episode again records the new time.
+func (t *Tx) SetWatched(ctx context.Context, series, episode string, watched bool, at int64) error {
+	if !watched {
+		_, err := t.tx.ExecContext(ctx, "DELETE FROM watched_episodes WHERE series = ? AND episode = ?", series, episode)
+		return err
 	}
-	_, err := s.db.ExecContext(ctx, query, series, episode)
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO watched_episodes(series, episode, watched_at) VALUES (?, ?, ?)
+		ON CONFLICT(series, episode) DO UPDATE SET watched_at = excluded.watched_at`, series, episode, at)
 	return err
 }

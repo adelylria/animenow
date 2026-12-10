@@ -2,9 +2,11 @@ package directory
 
 import (
 	"net/http"
+	"net/url"
 	"sync/atomic"
 	"testing"
 
+	"github.com/adelylria/animenow/backend/catalog"
 	"github.com/adelylria/animenow/backend/providerhttp"
 	"github.com/adelylria/animenow/backend/providers/providertest"
 )
@@ -27,7 +29,7 @@ func TestCatalogueKeepsOfficialEntriesSeparateFromKitsuPagination(t *testing.T) 
 			t.Parallel()
 			var officialRequests atomic.Int32
 			client := officialCatalogueClient(t, tt.unavailable, &officialRequests)
-			result, err := New(client).Catalog(t.Context(), tt.query, tt.page)
+			result, err := New(client).Catalog(t.Context(), tt.query, catalog.Filter{}, tt.page)
 			if err != nil || len(result.OfficialEntries) != tt.wantOfficial || result.Entries == nil ||
 				result.Page != tt.page || result.Total != tt.wantKitsu || result.HasNext != tt.wantNext {
 				t.Fatalf("catalogue = %+v, error = %v", result, err)
@@ -36,6 +38,30 @@ func TestCatalogueKeepsOfficialEntriesSeparateFromKitsuPagination(t *testing.T) 
 				t.Fatalf("official requests = %d, want %d", got, 2*tt.wantOfficial)
 			}
 		})
+	}
+}
+
+func TestFilteredCatalogueSkipsOfficialProgramsAndFiltersKitsu(t *testing.T) {
+	var query url.Values
+	client := providerhttp.New(providertest.Client(func(req *http.Request) (int, string) {
+		if req.URL.Host != "kitsu.app" {
+			t.Errorf("unexpected catalogue host %s", req.URL.Host)
+			return http.StatusNotFound, ""
+		}
+		query = req.URL.Query()
+		return http.StatusOK, `{"data":[],"meta":{"count":3}}`
+	}))
+	filter := catalog.Filter{Format: "tv", Genre: "slice-of-life", Year: 2020}
+	result, err := New(client).Catalog(t.Context(), "", filter, 1)
+	if err != nil || len(result.OfficialEntries) != 0 || result.Total != 3 {
+		t.Fatalf("filtered catalogue = %+v (%v)", result, err)
+	}
+	for key, want := range map[string]string{
+		"filter[subtype]": "TV", "filter[categories]": "slice-of-life", "filter[year]": "2020", "filter[status]": "current,finished",
+	} {
+		if got := query.Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
 	}
 }
 

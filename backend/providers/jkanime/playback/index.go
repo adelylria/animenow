@@ -39,6 +39,7 @@ type chapterIndex struct {
 // are reported separately by the selected episode's language/server selector.
 type IndexPage struct {
 	PublisherID string                `json:"publisherId,omitempty"`
+	Slug        string                `json:"slug,omitempty"` // Publisher slug used by its schedule.
 	Page        int                   `json:"page"`
 	Pages       int                   `json:"pages"`
 	PageSize    int                   `json:"pageSize"`
@@ -161,8 +162,8 @@ func Published(ctx context.Context, client *providerhttp.Client, anime catalog.A
 			return empty, catalog.ErrInvalidInput
 		}
 		result := IndexPage{
-			Page: page, Pages: data.Last, PageSize: data.PerPage, Total: *data.Total,
-			PublisherID: form.id, Latest: form.latest, Episodes: []Chapter{}, Synopsis: form.Synopsis(),
+			Page: page, Pages: data.Last, PageSize: data.PerPage, Total: *data.Total, PublisherID: form.id,
+			Slug: form.Slug, Latest: form.latest, Episodes: []Chapter{}, Synopsis: form.Synopsis(),
 		}
 		if result.Total == 0 {
 			result.Pages, result.Page = 0, 0

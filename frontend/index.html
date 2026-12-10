@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#141517">
   <link rel="icon" type="image/png" href="/art/neko.png">
   <link rel="stylesheet" href="/brand.css">
-  <title>Directorio de anime · animenow</title>
+  <title>Inicio · animenow</title>
   <script type="module" src="/src/main.ts"></script>
 </head>
 <body>
@@ -24,7 +24,7 @@
   </output>
   <header class="masthead">
     <div class="shell masthead-inner">
-      <a class="brand" data-nav href="#/catalogo" aria-label="animenow, ir al directorio" data-ca-label="animenow, ves al directori">
+      <a class="brand" data-nav href="#/inicio" aria-label="animenow, ir al inicio" data-ca-label="animenow, ves a l'inici">
         <img class="brand-cat" src="/art/neko.png" alt="" width="44" height="44">
         <span class="brand-type" aria-hidden="true">
           <span class="brand-jp" lang="ja">アニメナウ</span>
@@ -44,15 +44,15 @@
   <div class="app-layout">
     <nav class="primary-nav" aria-label="Navegación principal" data-ca-label="Navegació principal">
       <div class="primary-links">
-        <a data-nav href="#/inicio"><span class="nav-icon icon-home" aria-hidden="true"></span><span data-ca="Inici">Inicio</span></a>
-        <a data-nav href="#/catalogo" aria-current="page"><span class="nav-icon icon-directory" aria-hidden="true"></span><span data-ca="Directori">Directorio</span></a>
+        <a data-nav href="#/inicio" aria-current="page"><span class="nav-icon icon-home" aria-hidden="true"></span><span data-ca="Inici">Inicio</span></a>
+        <a data-nav href="#/catalogo"><span class="nav-icon icon-directory" aria-hidden="true"></span><span data-ca="Directori">Directorio</span></a>
         <a data-nav href="#/horario"><span class="nav-icon icon-clock" aria-hidden="true"></span><span data-ca="Horari">Horario</span></a>
         <a data-nav href="#/ajustes"><span class="nav-icon icon-settings" aria-hidden="true"></span><span data-ca="Ajustos">Ajustes</span></a>
       </div>
     </nav>
     <main class="shell">
-    <section id="programming" aria-labelledby="programming-title" hidden>
-      <h1 id="programming-title" tabindex="-1" data-ca="Programació">Programación</h1>
+    <section id="home" aria-labelledby="home-title" hidden>
+      <h1 id="home-title" tabindex="-1" data-ca="Inici">Inicio</h1>
     </section>
     <section id="timetable" aria-labelledby="timetable-title" hidden>
       <h1 id="timetable-title" tabindex="-1" data-ca="Horari setmanal">Horario semanal</h1>
@@ -67,6 +67,7 @@
           <input type="search" id="search" aria-label="Buscar anime por título" data-ca-label="Cerca anime per títol"
             placeholder="Buscar anime por título" data-ca-placeholder="Cerca anime per títol" maxlength="160" autocomplete="off">
         </label>
+        <fieldset id="catalog-filters" class="control-group catalog-filters" aria-label="Filtros del catálogo" data-ca-label="Filtres del catàleg" hidden></fieldset>
       </div>
       <section id="official-catalog" aria-labelledby="official-catalog-title" hidden>
         <h2 id="official-catalog-title" data-ca="Catàleg oficial">Catálogo oficial</h2>
@@ -90,6 +91,7 @@
         <div class="detail-copy">
           <p id="anime-meta"></p>
           <h1 id="anime-title" tabindex="-1">Cargando ficha…</h1>
+          <div id="detail-actions" class="detail-actions" hidden></div>
           <p id="anime-description"></p>
           <div id="intro-es" hidden></div>
           <output id="detail-status" class="view-status" hidden></output>
@@ -112,6 +114,7 @@
       <nav class="watch-links" aria-label="Navegación del episodio" data-ca-label="Navegació per l'episodi">
         <a id="back-to-detail" class="back-link" data-nav href="#/catalogo"><span aria-hidden="true">←</span><span>Volver a la ficha</span></a>
         <a id="watch-detail-link" class="back-link" data-nav href="#/catalogo" data-ca="Mostra la fitxa de l'anime" hidden>Ver ficha del anime</a>
+        <a id="watch-next" class="back-link next-link" data-nav data-replace href="#/catalogo" hidden><span data-ca="Episodi següent">Episodio siguiente</span><span aria-hidden="true">→</span></a>
       </nav>
       <header class="watch-heading">
         <p class="watch-anime" id="watch-anime"></p>

@@ -147,7 +147,16 @@ func animeURL(id string) string {
 	return kitsuBase + "/" + id + "?" + url.Values{"fields[anime]": {animeFields}}.Encode()
 }
 
-func (s *Provider) Catalog(ctx context.Context, q string, page int) (catalog.CatalogPage, error) {
+// subtype spells a catalog format the way Kitsu's filter expects it.
+func subtype(format string) string {
+	switch format {
+	case "tv", "ova", "ona":
+		return strings.ToUpper(format)
+	}
+	return format
+}
+
+func (s *Provider) Catalog(ctx context.Context, q string, filter catalog.Filter, page int) (catalog.CatalogPage, error) {
 	params, err := pageParams(page)
 	if err != nil || utf8.RuneCountInString(q) > 200 {
 		return catalog.CatalogPage{}, catalog.ErrInvalidInput
@@ -159,6 +168,15 @@ func (s *Provider) Catalog(ctx context.Context, q string, page int) (catalog.Cat
 		// Kitsu applies these release-date filters before paginating the catalog.
 		params.Set("filter[status]", "current,finished")
 		params.Set("sort", "-startDate,popularityRank")
+	}
+	if filter.Format != "" {
+		params.Set("filter[subtype]", subtype(filter.Format))
+	}
+	if filter.Genre != "" {
+		params.Set("filter[categories]", filter.Genre)
+	}
+	if filter.Year != 0 {
+		params.Set("filter[year]", strconv.Itoa(filter.Year))
 	}
 	var data kitsuPage[kitsuAnime]
 	if err := s.http.GetJSON(ctx, kitsuBase+"?"+params.Encode(), catalogTTL, &data); err != nil {

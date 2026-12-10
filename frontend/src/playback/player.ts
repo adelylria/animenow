@@ -1,32 +1,46 @@
 import { t } from '../shared/i18n'
 import { button, el } from '../shared/dom'
 import { Host, isOfficialEmbed, playerName, trackFor, trackName, type Edition } from './editions'
+import { watchJKAnime } from './jkanime-events'
 import { megaStream } from './mega'
-import { watchYouTubeEnd, youtubePlayerURL } from './youtube-events'
+import type { PlayerEvents } from './progress'
+import { watchYouTube, youtubePlayerURL } from './youtube-events'
 
-export function playEdition(stage: HTMLElement, edition: Edition, episode: string, signal: AbortSignal,
-  close: () => void, ended: () => void, openOfficial?: () => Promise<void>) {
+export interface PlayerOptions {
+  /** The player stays open until this signal aborts. */
+  signal: AbortSignal
+  events: PlayerEvents
+  close(): void
+  openOfficial?: () => Promise<void>
+  /** A note shown beside the player's name. */
+  notice?: HTMLElement
+}
+
+export function playEdition(stage: HTMLElement, edition: Edition, options: PlayerOptions) {
+  const { signal, events } = options
   const name = playerName(edition)
   const kind = edition.host.kind
-  const title = t('Episodio ', 'Episodi ') + episode + ' · ' + trackName(trackFor(edition)!) + ' · ' + name
+  const title = t('Episodio ', 'Episodi ') + edition.episode + ' · ' + trackName(trackFor(edition)!) + ' · ' + name
   const screen = el('div', 'player-screen')
   screen.classList.toggle('player-screen-youtube', kind === Host.YouTubeEmbed)
-  stage.replaceChildren(screen, playerHead(name, kind, signal, close, openOfficial))
+  stage.replaceChildren(screen, playerHead(name, kind, options))
   stage.hidden = false
   if (window.scrollY === 0 && stage.getBoundingClientRect().bottom > innerHeight &&
       !document.activeElement?.closest('.watch-sources')) {
     stage.scrollIntoView({ block: 'end' })
   }
   if (isOfficialEmbed(kind) || kind === Host.Embed || kind === Host.Desu || kind === Host.Magi) {
-    playInFrame(screen, edition, title, signal, ended)
+    playInFrame(screen, edition, title, signal, events)
   } else {
-    playMega(screen, edition.host.url, title, signal, ended)
+    playMega(screen, edition.host.url, title, signal, events)
   }
 }
 
-function playerHead(name: string, kind: Host, signal: AbortSignal, close: () => void, openOfficial?: () => Promise<void>) {
+function playerHead(name: string, kind: Host, { signal, close, openOfficial, notice }: PlayerOptions) {
   const top = el('div', 'player-head')
-  top.append(el('span', '', name))
+  const label = el('span', 'player-name', name)
+  if (notice) label.append(notice)
+  top.append(label)
   if (openOfficial) {
     const label = kind === Host.YouTubeEmbed ? t('Abrir en YouTube', 'Obre a YouTube') : t('Abrir en 3Cat', 'Obre a 3Cat')
     const link = button(label, async () => {
@@ -43,7 +57,7 @@ function playerHead(name: string, kind: Host, signal: AbortSignal, close: () => 
   return top
 }
 
-function playInFrame(screen: HTMLElement, edition: Edition, title: string, signal: AbortSignal, ended: () => void) {
+function playInFrame(screen: HTMLElement, edition: Edition, title: string, signal: AbortSignal, events: PlayerEvents) {
   const kind = edition.host.kind
   const youtube = kind === Host.YouTubeEmbed
   const frame = el('iframe')
@@ -54,9 +68,9 @@ function playInFrame(screen: HTMLElement, edition: Edition, title: string, signa
   if (kind === Host.Embed) frame.sandbox.add('allow-presentation')
   // The official players need the embedding origin to load the video.
   frame.referrerPolicy = isOfficialEmbed(kind) ? 'strict-origin' : 'no-referrer'
-  frame.src = youtube ? youtubePlayerURL(edition.host.url, location.origin) : edition.host.url
+  frame.src = youtube ? youtubePlayerURL(edition.host.url, location.origin, events.start) : edition.host.url
   if (youtube) {
-    watchYouTubeEnd(frame, ended, signal, () => {
+    watchYouTube(frame, events, signal, () => {
       // Owners can restrict embedding to their own sites even when YouTube
       // lists the video as embeddable. The header keeps "Abrir en YouTube".
       const notice = el('p', 'player-feedback', t('YouTube no permite ver este vídeo dentro de la app. Puedes abrirlo en YouTube.',
@@ -65,16 +79,25 @@ function playInFrame(screen: HTMLElement, edition: Edition, title: string, signa
       screen.replaceChildren(notice)
     })
   }
-  if (kind === Host.Desu || kind === Host.Magi) {
-    window.addEventListener('message', event => {
-      if (event.isTrusted && event.origin === 'https://jkanime.net' && event.source === frame.contentWindow &&
-        event.data === 'animenow:jk-video-ended') ended()
-    }, { signal })
-  }
+  if (kind === Host.Desu || kind === Host.Magi) watchJKAnime(frame, events, signal)
   screen.append(frame)
 }
 
-function playMega(screen: HTMLElement, url: string, title: string, signal: AbortSignal, ended: () => void) {
+function followVideo(video: HTMLVideoElement, events: PlayerEvents, signal: AbortSignal) {
+  video.addEventListener('loadedmetadata', () => {
+    if (events.start > 0) video.currentTime = events.start
+    events.seekable(seconds => { video.currentTime = seconds })
+  }, { once: true, signal })
+  video.addEventListener('timeupdate', () => events.progress(video.currentTime, video.duration), { signal })
+  video.addEventListener('pause', () => {
+    if (!video.ended) events.paused()
+  }, { signal })
+  video.addEventListener('ended', () => {
+    if (video.ended) events.ended()
+  }, { signal })
+}
+
+function playMega(screen: HTMLElement, url: string, title: string, signal: AbortSignal, events: PlayerEvents) {
   const status = el('p', 'player-feedback', t('Abriendo el vídeo de MEGA…', 'S’està obrint el vídeo de MEGA…'))
   status.setAttribute('role', 'status')
   screen.append(status)
@@ -85,9 +108,7 @@ function playMega(screen: HTMLElement, url: string, title: string, signal: Abort
     video.playsInline = true
     video.preload = 'metadata'
     video.setAttribute('aria-label', title)
-    video.addEventListener('ended', () => {
-      if (video.ended) ended()
-    }, { signal })
+    followVideo(video, events, signal)
     video.addEventListener('error', () => {
       status.textContent = t('No se pudo reproducir el vídeo. Puedes volver a seleccionar el reproductor.', 'No s’ha pogut reproduir el vídeo. Pots tornar a seleccionar el reproductor.')
       screen.replaceChildren(status)

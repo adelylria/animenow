@@ -3,6 +3,7 @@ import { animePath, isThreeCatID } from '../catalog/identity'
 import { button, byID, el } from '../shared/dom'
 import { Audio, groupFor, Host, mayPlayInApp, playerName, Provider, trackFor, trackLanguage, trackName, trackOrder, type EpisodeGroup, type EpisodeOption, type Track } from './editions'
 import { playbackSelection } from './selection'
+import type { EpisodeViewing } from './viewing'
 
 export interface PlayerPreference {
   track?: Track
@@ -23,7 +24,7 @@ function inApp(option: EpisodeOption) {
 }
 
 export function mountWatch(animeID: string, group: EpisodeGroup, episodeOptions: EpisodeOption[],
-  signal: AbortSignal, preference: PlayerPreference, markWatched: () => Promise<void>) {
+  signal: AbortSignal, preference: PlayerPreference, viewing: EpisodeViewing) {
   const base = animePath(animeID) + '/playback'
   const choices = byID('watch-options')
   const feedback = byID('playback-feedback')
@@ -56,7 +57,7 @@ export function mountWatch(animeID: string, group: EpisodeGroup, episodeOptions:
     message.textContent = kind === Host.External
       ? t('El episodio se ha abierto en el navegador.', 'L’episodi s’ha obert al navegador.')
       : choosePlayer
-  }, markWatched)
+  }, viewing)
 
   function trackLabel(track: Track) {
     return isThreeCatID(animeID) && trackLanguage(track) === Audio.Catalan

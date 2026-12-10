@@ -135,6 +135,11 @@ export function isOfficialEmbed(kind?: Host) {
   return kind === Host.ThreeCatEmbed || kind === Host.YouTubeEmbed
 }
 
+/** Players that report their position, so the app can resume them. */
+export function reportsProgress(kind: Host) {
+  return kind === Host.Mega || kind === Host.YouTubeEmbed || kind === Host.Desu || kind === Host.Magi
+}
+
 function youtubeVideoID(edition: ListedEdition) {
   const source = providerFor(edition)
   const channel = source && youtubeEditions[source]

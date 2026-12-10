@@ -63,7 +63,22 @@ function renderOfficialResults(entries: Anime[], route: CatalogRoute) {
   return cards.length > 0
 }
 
-export function renderResults(result: CatalogPage, route: CatalogRoute, clearSearch: () => void) {
+interface EmptyActions {
+  clearSearch(): void
+  clearFilters(): void
+}
+
+function showEmpty(route: CatalogRoute, actions: EmptyActions) {
+  if (route.query) {
+    showStatus(t('Sin resultados para «', 'Cap resultat per a «') + route.query + '»', t('Borrar búsqueda', 'Esborra la cerca'), actions.clearSearch)
+  } else if (route.filter) {
+    showStatus(t('Ningún anime coincide con estos filtros.', 'Cap anime coincideix amb aquests filtres.'), t('Quitar filtros', 'Treu els filtres'), actions.clearFilters)
+  } else {
+    showStatus(t('No hay animes en esta página.', 'No hi ha animes en aquesta pàgina.'))
+  }
+}
+
+export function renderResults(result: CatalogPage, route: CatalogRoute, actions: EmptyActions) {
   const pages = Math.ceil(result.total / pageSize)
   const unit = result.total === 1 ? 'anime' : 'animes'
   byID('catalog-count').textContent = result.total >= 0 ? formatNumber(result.total) + ' ' + unit : ''
@@ -73,8 +88,7 @@ export function renderResults(result: CatalogPage, route: CatalogRoute, clearSea
   byID('catalog-list-meta').hidden = !cards.length && hasOfficial
   byID('catalog-grid').replaceChildren(...cards.map(card => card.item))
   byID('catalog-status').hidden = true
-  if (!cards.length && !hasOfficial && route.query) showStatus(t('Sin resultados para «', 'Cap resultat per a «') + route.query + '»', t('Borrar búsqueda', 'Esborra la cerca'), clearSearch)
-  if (!cards.length && !hasOfficial && !route.query) showStatus(t('No hay animes en esta página.', 'No hi ha animes en aquesta pàgina.'))
+  if (!cards.length && !hasOfficial) showEmpty(route, actions)
   renderPagination(route, pages, result.hasNext)
   return cards
 }

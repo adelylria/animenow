@@ -12,6 +12,8 @@ type IndexOptions = ReturnType<typeof episodeIndexSource> & {
   initialEpisode?: string
   compact?: boolean
   onSynopsis?: (synopsis: Synopsis) => void
+  /** Called once the publisher's series is known, so it can join the library. */
+  onSeries?: (publisherId: string) => void
 }
 
 function episodeRow(entry: EpisodeIndexEntry, options: IndexOptions, match?: string,
@@ -97,6 +99,7 @@ export function mountEpisodeIndex(parent: HTMLElement, options: IndexOptions, li
 
   let data: EpisodeIndexPage | undefined
   let currentSeries: string | undefined
+  let announcedSeries: string | undefined
   const rangeLabels = new Map<number, string>()
   let descending = false
   let active: AbortController | undefined
@@ -137,6 +140,10 @@ export function mountEpisodeIndex(parent: HTMLElement, options: IndexOptions, li
     const historyPage = watched.show(page.publisherId)
     const rows = descending ? [...page.episodes].reverse() : page.episodes
     if (historyPage && rows.some(entry => entry.number === options.current)) currentSeries = page.publisherId
+    if (historyPage && page.publisherId && page.publisherId !== announcedSeries) {
+      announcedSeries = page.publisherId
+      options.onSeries?.(page.publisherId)
+    }
     grid.replaceChildren(...rows.map(entry => episodeRow(entry, options, match, historyPage?.control)))
     historyPage?.load()
     grid.scrollTop = 0
@@ -202,11 +209,17 @@ export function mountEpisodeIndex(parent: HTMLElement, options: IndexOptions, li
   const firstEpisode = options.current ?? options.initialEpisode
   const ready = firstEpisode ? showEpisode(firstEpisode, false) : showPage(1)
 
-  async function markCurrentWatched() {
+  /** The publisher's series once the index confirms the current episode. */
+  async function series() {
     await ready
-    if (lifetime.aborted) return
-    if (!currentSeries || !options.current) throw new Error('Current episode is missing from the published index')
-    await options.history.update(currentSeries, options.current, true)
+    return currentSeries
   }
-  return { ready, markCurrentWatched }
+
+  async function markCurrentWatched() {
+    const confirmed = await series()
+    if (lifetime.aborted) return
+    if (!confirmed || !options.current) throw new Error('Current episode is missing from the published index')
+    await options.history.update(confirmed, options.current, true)
+  }
+  return { ready, series, markCurrentWatched }
 }

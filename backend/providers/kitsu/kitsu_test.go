@@ -64,7 +64,7 @@ func TestBrowsePaginatesReleasedAnimeInPremiereOrder(t *testing.T) {
 		}
 		return httpResult(200, `{"data":[{"id":"25","attributes":{"startDate":"2026-10-25"}},{"id":"10","attributes":{"startDate":"2026-10-20"}}],"meta":{"count":22},"links":{}}`), nil
 	})
-	page, err := s.Catalog(t.Context(), "  ", 2)
+	page, err := s.Catalog(t.Context(), "  ", catalog.Filter{}, 2)
 	if err != nil || page.Total != 22 || page.HasNext || len(page.Entries) != 2 {
 		t.Fatalf("unexpected page %+v, error %v", page, err)
 	}
@@ -80,7 +80,7 @@ func TestKitsuPagePrimesDetailAndPreservesEpisodeNumbers(t *testing.T) {
 			requests++
 			return cowboyBebopResponse(t, r)
 		})
-		p, err := s.Catalog(t.Context(), "  COWBOY   Bebop ", 2)
+		p, err := s.Catalog(t.Context(), "  COWBOY   Bebop ", catalog.Filter{}, 2)
 		if err != nil || len(p.Entries) != 1 || p.Total != 30 || p.HasNext {
 			t.Fatalf("catalog: %+v %v", p, err)
 		}
@@ -120,7 +120,7 @@ func TestCatalogCardMetadataUsesOneCollectionRequest(t *testing.T) {
 			{"id":"4","attributes":{}}
 		]}`), nil
 	})
-	page, err := source.Catalog(t.Context(), "", 1)
+	page, err := source.Catalog(t.Context(), "", catalog.Filter{}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestKitsuValidation(t *testing.T) {
 			t.Errorf("unexpected result for id %q: %v", id, err)
 		}
 	}
-	if _, err := s.Catalog(t.Context(), "test", 0); !errors.Is(err, catalog.ErrInvalidInput) {
+	if _, err := s.Catalog(t.Context(), "test", catalog.Filter{}, 0); !errors.Is(err, catalog.ErrInvalidInput) {
 		t.Error(err)
 	}
 	if got := coverURL("https://media.kitsu.app.example.org/a.jpg", "https://media.kitsu.io/b.jpg"); got != "https://media.kitsu.io/b.jpg" {

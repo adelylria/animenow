@@ -25,8 +25,8 @@ import (
 //go:embed all:frontend/dist
 var frontend embed.FS
 
-//go:embed frontend/embedded/jkanime-completion.js
-var jkCompletionScript string
+//go:embed frontend/embedded/jkanime-player.js
+var jkPlayerScript string
 
 //go:embed packaging/icon.png
 var icon []byte
@@ -127,7 +127,7 @@ func run() error {
 	if runtime.GOOS == "windows" {
 		// Wails registers WebView2 document scripts when starting from HTML.
 		// Continue in the same WebView so the script also reaches player frames.
-		window.JS = "(" + jkCompletionScript + ")(" + strconv.Quote(server.URL) + ")"
+		window.JS = "(" + jkPlayerScript + ")(" + strconv.Quote(server.URL) + ")"
 		window.HTML = `<!doctype html><meta charset="utf-8"><style>html{background:#141517}</style>` +
 			`<meta http-equiv="refresh" content="0;url=` + html.EscapeString(server.URL) + `">`
 	}

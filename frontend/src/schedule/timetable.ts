@@ -1,6 +1,7 @@
+import { mineToggle, type FollowedSeries } from '../library/followed'
 import { button, el } from '../shared/dom'
 import { getLocale, t } from '../shared/i18n'
-import { entryList, type ScheduleEntry } from './cards'
+import { entryList, onlyFollowed, type ScheduleEntry } from './cards'
 
 const weekdaysByLocale = {
   es: ['Toda la semana', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
@@ -16,7 +17,13 @@ function searchable(text: string) {
   return text.toLocaleLowerCase(getLocale()).normalize('NFD').replaceAll(/\p{M}/gu, '').trim()
 }
 
-export function renderTimetable(root: HTMLElement, data: Timetable, signal: AbortSignal) {
+function emptyMessage(query: string, mine: boolean) {
+  if (query) return t('Ningún título coincide con tu búsqueda.', 'Cap títol coincideix amb la cerca.')
+  if (mine) return t('Ninguna de tus series se emite en esta selección.', 'Cap de les teves sèries s’emet en aquesta selecció.')
+  return t('Sin series programadas para esta selección.', 'Sense sèries programades per a aquesta selecció.')
+}
+
+export function renderTimetable(root: HTMLElement, data: Timetable, followed: FollowedSeries, signal: AbortSignal) {
   const weekdays = weekdaysByLocale[getLocale()]
   const toolbar = el('div', 'schedule-toolbar')
   const fieldset = el('fieldset', 'control-group schedule-options')
@@ -34,6 +41,12 @@ export function renderTimetable(root: HTMLElement, data: Timetable, signal: Abor
   const count = el('output', 'schedule-count')
   const listing = el('div', 'schedule-groups')
   let day = Number(history.state?.timetableDay ?? (new Date().getDay() || 7))
+  let mine = followed.size > 0 && history.state?.timetableMine === true
+
+  function shown(entries: ScheduleEntry[], query: string) {
+    const matching = entries.filter(entry => searchable(entry.title).includes(query))
+    return mine ? onlyFollowed(matching, followed) : matching
+  }
 
   function render() {
     const query = searchable(input.value)
@@ -41,23 +54,21 @@ export function renderTimetable(root: HTMLElement, data: Timetable, signal: Abor
     let total = 0
     for (const group of data.days) {
       if (day && group.day !== day) continue
-      const entries = group.entries.filter(entry => searchable(entry.title).includes(query))
+      const entries = shown(group.entries, query)
       if (!entries.length) continue
       const section = el('section', 'schedule-group')
-      section.append(el('h2', 'schedule-group-title', weekdays[group.day]), entryList(entries, true))
+      section.append(el('h2', 'schedule-group-title', weekdays[group.day]), entryList(entries, followed, true))
       groups.push(section)
       total += entries.length
     }
     for (const [value, control] of controls) control.setAttribute('aria-pressed', String(value === day))
     count.textContent = total === 1 ? t('1 serie', '1 sèrie') : total + t(' series', ' sèries')
     listing.replaceChildren(...groups)
-    if (!total) listing.append(el('p', 'schedule-empty', query
-      ? t('Ningún título coincide con tu búsqueda.', 'Cap títol coincideix amb la cerca.')
-      : t('Sin series programadas para esta selección.', 'Sense sèries programades per a aquesta selecció.')))
+    if (!total) listing.append(el('p', 'schedule-empty', emptyMessage(query, mine)))
   }
 
   function update() {
-    history.replaceState({ ...history.state, timetableDay: day, timetableQuery: input.value }, '')
+    history.replaceState({ ...history.state, timetableDay: day, timetableQuery: input.value, timetableMine: mine }, '')
     render()
   }
 
@@ -83,6 +94,12 @@ export function renderTimetable(root: HTMLElement, data: Timetable, signal: Abor
   signal.addEventListener('abort', () => clearTimeout(midnightTimer), { once: true })
   input.addEventListener('input', update)
   toolbar.append(fieldset, label)
+  if (followed.size) {
+    toolbar.append(mineToggle(mine, pressed => {
+      mine = pressed
+      update()
+    }))
+  }
   root.replaceChildren(toolbar, count, listing)
   render()
 }

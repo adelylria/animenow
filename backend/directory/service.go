@@ -31,13 +31,15 @@ func New(client *providerhttp.Client) *Service {
 	return &Service{client: client, kitsu: kitsu.New(client)}
 }
 
-func (s *Service) Catalog(ctx context.Context, query string, page int) (catalog.CatalogPage, error) {
-	if page != 1 {
-		return s.kitsu.Catalog(ctx, query, page)
+// Catalog lists one page of the catalog. The broadcaster's own programs join
+// the first page unless filters narrow the list, since they carry no genres.
+func (s *Service) Catalog(ctx context.Context, query string, filter catalog.Filter, page int) (catalog.CatalogPage, error) {
+	var ids []string
+	if page == 1 && filter.IsZero() {
+		ids = trescat.OfficialIDs(query)
 	}
-	ids := trescat.OfficialIDs(query)
 	if len(ids) == 0 {
-		return s.kitsu.Catalog(ctx, query, page)
+		return s.kitsu.Catalog(ctx, query, filter, page)
 	}
 	var official []catalog.Anime
 	var group sync.WaitGroup
@@ -51,7 +53,7 @@ func (s *Service) Catalog(ctx context.Context, query string, page int) (catalog.
 			}
 		}
 	})
-	result, err := s.kitsu.Catalog(ctx, query, page)
+	result, err := s.kitsu.Catalog(ctx, query, filter, page)
 	group.Wait()
 	if canceled := ctx.Err(); canceled != nil {
 		return catalog.CatalogPage{}, canceled

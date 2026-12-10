@@ -1,5 +1,6 @@
 import { animePath, episodeNumber } from '../catalog/identity'
 import type { Synopsis } from '../catalog/catalog'
+import type { SeriesContext } from '../library/series'
 import { getJSON } from '../shared/api'
 import { watchedHistory } from './history'
 
@@ -18,16 +19,23 @@ export interface EpisodeIndexPage {
   episodes: EpisodeIndexEntry[]
   synopsis?: Synopsis
   publisherId?: string
+  slug?: string
 }
 
 // Keep real page membership so opening a card can restore the same range in
 // the sidebar, including series with fractional or missing episode numbers.
-export function episodeIndexSource(animeID: string, lifetime: AbortSignal) {
+export function episodeIndexSource(animeID: string, lifetime: AbortSignal, series: SeriesContext) {
   const base = animePath(animeID) + '/episode-index?'
   const pages = new Map<number, { data: EpisodeIndexPage; expires: number }>()
 
+  async function request(query: string, signal: AbortSignal) {
+    const data = await getJSON<EpisodeIndexPage>(base + query, signal)
+    series.learn(data)
+    return data
+  }
+
   async function loadPage(page: number, signal: AbortSignal) {
-    const data = await getJSON<EpisodeIndexPage>(base + 'page=' + page, signal)
+    const data = await request('page=' + page, signal)
     if (data.page > 0) pages.set(data.page, { data, expires: Date.now() + 60_000 })
     if (pages.size > 24) pages.delete(pages.keys().next().value!)
     return data
@@ -38,7 +46,7 @@ export function episodeIndexSource(animeID: string, lifetime: AbortSignal) {
     for (const { data, expires } of pages.values()) {
       if (expires > Date.now() && data.episodes.some(episode => episode.number === number)) return data
     }
-    return getJSON<EpisodeIndexPage>(base + new URLSearchParams({ number }), signal)
+    return request(String(new URLSearchParams({ number })), signal)
   }
 
   async function findEpisodePage(number: string, displayed: EpisodeIndexPage | undefined, signal: AbortSignal) {
@@ -60,5 +68,8 @@ export function episodeIndexSource(animeID: string, lifetime: AbortSignal) {
     return { page, matched: true }
   }
 
-  return { loadPage, findEpisodePage, normalizeNumber: (value: string) => episodeNumber(animeID, value), history: watchedHistory(lifetime) }
+  return {
+    loadPage, findEpisodePage, normalizeNumber: (value: string) => episodeNumber(animeID, value),
+    history: watchedHistory(lifetime, series.snapshot),
+  }
 }

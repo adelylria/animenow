@@ -1,7 +1,11 @@
 import { mountGuides } from '../episodes/guides'
+import { mountFollow } from '../library/follow'
+import { seriesContext, type SeriesContext } from '../library/series'
 import { episodeIndexSource } from '../playback/episode-index'
 import { mountEpisodeIndex } from '../playback/index-view'
 import { mountIndexedWatch } from '../playback/indexed-watch'
+import { mountNextEpisode } from '../playback/next-episode'
+import { episodeViewing } from '../playback/viewing'
 import type { PlayerPreference } from '../playback/watch'
 import { byID, button } from '../shared/dom'
 import { t } from '../shared/i18n'
@@ -15,16 +19,24 @@ interface OpenAnime {
   id: string
   lifetime: AbortController
   data: Promise<Anime>
+  series: SeriesContext
   published: ReturnType<typeof episodeIndexSource>
   detailReady?: Promise<void>
   preference: PlayerPreference
 }
 
+function openAnime(id: string, card: Anime | undefined): OpenAnime {
+  const lifetime = new AbortController()
+  const data = card ? Promise.resolve(card) : getAnime(id, lifetime.signal)
+  const series = seriesContext(id, data)
+  return { id, lifetime, data, series, published: episodeIndexSource(id, lifetime.signal, series), preference: {} }
+}
+
 function renderAnimePage(state: OpenAnime, anime: Anime, detailRoute: CatalogRoute, watch: WatchTarget | undefined,
   signal: AbortSignal, initialEpisode?: string) {
   const { id, lifetime } = state
-  const indexOptions = { ...state.published, href: (number: string) =>
-    routeHash({ ...detailRoute, watch: { number, group: watch?.group ?? WatchGroup.Published } }) }
+  const href = (number: string) => routeHash({ ...detailRoute, watch: { number, group: watch?.group ?? WatchGroup.Published } })
+  const indexOptions = { ...state.published, href }
   if (!watch) {
     document.title = anime.title + ' · animenow'
     if (state.detailReady) return state.detailReady
@@ -37,12 +49,15 @@ function renderAnimePage(state: OpenAnime, anime: Anime, detailRoute: CatalogRou
     }
     state.detailReady = mountEpisodeIndex(byID('episode-index'), {
       ...indexOptions, initialEpisode, onSynopsis: fromKitsu ? renderSpanishSynopsis : undefined,
+      onSeries: series => void mountFollow(byID('detail-actions'), state.series, series, lifetime.signal),
     }, lifetime.signal).ready
     return state.detailReady
   }
-  const { markCurrentWatched } = mountEpisodeIndex(byID('watch-index'), { ...indexOptions, compact: true, current: watch.number }, signal)
+  const index = mountEpisodeIndex(byID('watch-index'), { ...indexOptions, compact: true, current: watch.number }, signal)
+  const countDown = mountNextEpisode(id, watch.number, href, signal)
+  const viewing = episodeViewing(index, state.series, watch.number, countDown)
   const requestedGroup = watch.group === WatchGroup.Published ? undefined : watch.group
-  mountIndexedWatch(anime, watch.number, signal, state.preference, markCurrentWatched, requestedGroup)
+  mountIndexedWatch(anime, watch.number, signal, state.preference, viewing, requestedGroup)
 }
 
 function restoreAnimeFocus(heading: HTMLElement, onDetail: boolean) {
@@ -72,6 +87,7 @@ function prepareAnimeView(watch?: WatchTarget) {
   const heading = byID(watch ? 'watch-title' : 'anime-title')
   const status = byID(watch ? 'watch-message' : 'detail-status')
   if (watch) {
+    byID('watch-next').hidden = true
     byID('watch-anime').textContent = ''
     byID('watch-episode-title').textContent = ''
     byID('watch-group').textContent = ''
@@ -105,6 +121,8 @@ export function animeViews(fromCatalog: (id: string) => Anime | undefined, retry
       byID('episode-index').replaceChildren()
       byID('episode-index').hidden = true
       byID('detail-status').hidden = true
+      byID('detail-actions').replaceChildren()
+      byID('detail-actions').hidden = true
       const guides = byID<HTMLDetailsElement>('episodes')
       guides.hidden = true
       guides.open = false
@@ -120,12 +138,7 @@ export function animeViews(fromCatalog: (id: string) => Anime | undefined, retry
       return
     }
     try {
-      if (!current) {
-        const lifetime = new AbortController()
-        const card = fromCatalog(id)
-        current = { id, lifetime, data: card ? Promise.resolve(card) : getAnime(id, lifetime.signal),
-          published: episodeIndexSource(id, lifetime.signal), preference: {} }
-      }
+      current ??= openAnime(id, fromCatalog(id))
       const state = current
       const anime = await state.data
       if (signal.aborted) return

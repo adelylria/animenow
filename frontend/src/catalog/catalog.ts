@@ -1,5 +1,6 @@
 import { getJSON } from '../shared/api'
 import { t } from '../shared/i18n'
+import { writeFilter, type CatalogFilter } from './filters'
 import { animePath } from './identity'
 
 export interface Anime {
@@ -28,9 +29,11 @@ export interface CatalogPage {
 
 export const pageSize = 20
 
-export function getCatalog(query: string, page: number, signal: AbortSignal) {
+export function getCatalog(query: string, page: number, filter: CatalogFilter | undefined, signal: AbortSignal) {
+  // A fixed parameter order gives each listing a single cache entry.
   const params = new URLSearchParams({ page: String(page) })
   if (query.trim()) params.set('q', query.trim())
+  writeFilter(params, filter)
   return getJSON<CatalogPage>('/api/catalog?' + params, signal)
 }
 
@@ -43,9 +46,13 @@ const formats: Record<string, [string, string]> = {
   ona: ['ONA', 'ONA'], ova: ['OVA', 'OVA'], music: ['Vídeo musical', 'Vídeo musical'],
 }
 
+export function formatName(format: string) {
+  const label = formats[format.toLowerCase()]
+  return label ? t(...label) : format
+}
+
 export function formatType(anime: Anime) {
-  const label = formats[anime.format.toLowerCase()]
-  return label ? t(...label) : anime.format
+  return formatName(anime.format)
 }
 
 export function formatAndYear(anime: Anime) {

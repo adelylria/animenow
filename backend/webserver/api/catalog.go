@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/adelylria/animenow/backend/catalog"
 	"github.com/adelylria/animenow/backend/directory"
@@ -23,7 +22,12 @@ func registerCatalog(mux *http.ServeMux, service *directory.Service) {
 		return service.WeeklySchedule(r.Context())
 	}))
 	mux.HandleFunc("GET /api/catalog", jsonPage(func(r *http.Request, page int) (any, error) {
-		return service.Catalog(r.Context(), r.URL.Query().Get("q"), page)
+		q := r.URL.Query()
+		filter, err := catalog.ParseFilter(q.Get("format"), q.Get("genre"), q.Get("year"))
+		if err != nil {
+			return nil, err
+		}
+		return service.Catalog(r.Context(), q.Get("q"), filter, page)
 	}))
 	mux.HandleFunc("GET /api/anime/{id}", jsonPage(func(r *http.Request, _ int) (any, error) {
 		return service.Anime(r.Context(), r.PathValue("id"))
@@ -57,27 +61,6 @@ func readCatalogIDs(q url.Values) ([]string, error) {
 		}
 	}
 	return ids, nil
-}
-
-// A failed lookup falls back independently of the other results in the batch.
-func catalogBatch[T any](ctx context.Context, ids []string, unknown T, lookup func(context.Context, string) (T, error)) (map[string]T, error) {
-	rows := make([]T, len(ids))
-	var group sync.WaitGroup
-	for i, id := range ids {
-		group.Go(func() {
-			row, err := lookup(ctx, id)
-			if err != nil {
-				row = unknown
-			}
-			rows[i] = row
-		})
-	}
-	group.Wait()
-	result := make(map[string]T, len(ids))
-	for i, id := range ids {
-		result[id] = rows[i]
-	}
-	return result, ctx.Err()
 }
 
 func jsonPage(load func(*http.Request, int) (any, error)) http.HandlerFunc {
@@ -136,6 +119,5 @@ func writeCatalogError(w http.ResponseWriter, err error) {
 		message = "No se pudo identificar la obra en Wikidata. " + message
 		catalan = "No s’ha pogut identificar l’obra a Wikidata. " + catalan
 	}
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": message, "errorCa": catalan})
+	writeJSONError(w, status, message, catalan)
 }

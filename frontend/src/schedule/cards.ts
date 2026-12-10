@@ -1,4 +1,5 @@
 import { routeHash, WatchGroup } from '../catalog/routes'
+import { followMarks, type FollowedSeries } from '../library/followed'
 import { validEpisode } from '../playback/editions'
 import { el } from '../shared/dom'
 import { poster } from '../shared/poster'
@@ -12,7 +13,7 @@ export interface ScheduleEntry {
   dateLabel?: string
 }
 
-function entryLink(entry: ScheduleEntry, weekly: boolean) {
+function entryLink(entry: ScheduleEntry, weekly: boolean, followed: FollowedSeries) {
   const link = el('a', 'schedule-card poster-card')
   const number = !weekly && entry.episode && validEpisode(entry.episode) ? entry.episode : undefined
   link.href = routeHash({ id: 'jk:' + entry.slug, query: '', page: 1,
@@ -21,6 +22,8 @@ function entryLink(entry: ScheduleEntry, weekly: boolean) {
   link.dataset.id = [entry.slug, entry.episode].join('/')
   const frame = poster(entry.cover)
   frame.classList.add('schedule-poster')
+  const marks = followMarks(followed, entry.slug, entry.episode)
+  if (marks) frame.append(marks)
   if (entry.episode) {
     const episode = el('span', 'schedule-episode', (weekly ? t('Último ep. ', 'Últim ep. ') : 'Ep. ') + entry.episode)
     frame.append(episode)
@@ -33,12 +36,17 @@ function entryLink(entry: ScheduleEntry, weekly: boolean) {
   return link
 }
 
-export function entryList(entries: ScheduleEntry[], weekly = false) {
+export function entryList(entries: ScheduleEntry[], followed: FollowedSeries, weekly = false) {
   const list = el('ul', 'schedule-list poster-grid')
   for (const entry of entries) {
     const item = el('li')
-    item.append(entryLink(entry, weekly))
+    item.append(entryLink(entry, weekly, followed))
     list.append(item)
   }
   return list
+}
+
+/** The entries of the series the viewer follows. */
+export function onlyFollowed<T extends ScheduleEntry>(entries: T[], followed: FollowedSeries) {
+  return entries.filter(entry => followed.has(entry.slug))
 }
