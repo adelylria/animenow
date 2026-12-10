@@ -1,8 +1,8 @@
 #ifndef ANIMENOW_VERSION
 #define ANIMENOW_MAJOR 0
 #define ANIMENOW_MINOR 1
-#define ANIMENOW_PATCH 2
-#define ANIMENOW_VERSION 0.1.2
+#define ANIMENOW_PATCH 3
+#define ANIMENOW_VERSION 0.1.3
 #endif
 
 #define VERSION_STRING(value) #value
