@@ -86,7 +86,8 @@
   border-radius: 1px;
 }
 
-.catalog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; max-width: 100%; }
+/* The pickers wrap before they reach the illustration. */
+.catalog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; max-width: min(100%, 38rem); }
 .catalog-filter {
   max-width: 100%;
   min-height: 2.4rem;

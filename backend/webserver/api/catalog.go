@@ -23,7 +23,7 @@ func registerCatalog(mux *http.ServeMux, service *directory.Service) {
 	}))
 	mux.HandleFunc("GET /api/catalog", jsonPage(func(r *http.Request, page int) (any, error) {
 		q := r.URL.Query()
-		filter, err := catalog.ParseFilter(q.Get("format"), q.Get("genre"), q.Get("year"))
+		filter, err := catalog.ParseFilter(q.Get)
 		if err != nil {
 			return nil, err
 		}

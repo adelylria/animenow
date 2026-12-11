@@ -19,17 +19,19 @@ func TestCatalogueKeepsOfficialEntriesSeparateFromKitsuPagination(t *testing.T) 
 		wantOfficial int
 		wantKitsu    int
 		wantNext     bool
+		sort         string // An order alone narrows nothing.
 	}{
-		{"initial page", "", 1, false, 1, 150, true},
-		{"later page", "", 2, false, 0, 150, true},
-		{"unrelated search", "Naruto", 1, false, 0, 150, true},
-		{"official search with Kitsu unavailable", "Valentina de Montblanc", 1, true, 1, 0, false},
+		{"initial page", "", 1, false, 1, 150, true, ""},
+		{"later page", "", 2, false, 0, 150, true, ""},
+		{"unrelated search", "Naruto", 1, false, 0, 150, true, ""},
+		{"official search with Kitsu unavailable", "Valentina de Montblanc", 1, true, 1, 0, false, ""},
+		{"initial page in another order", "", 1, false, 1, 150, true, catalog.SortPopular},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var officialRequests atomic.Int32
 			client := officialCatalogueClient(t, tt.unavailable, &officialRequests)
-			result, err := New(client).Catalog(t.Context(), tt.query, catalog.Filter{}, tt.page)
+			result, err := New(client).Catalog(t.Context(), tt.query, catalog.Filter{Sort: tt.sort}, tt.page)
 			if err != nil || len(result.OfficialEntries) != tt.wantOfficial || result.Entries == nil ||
 				result.Page != tt.page || result.Total != tt.wantKitsu || result.HasNext != tt.wantNext {
 				t.Fatalf("catalogue = %+v, error = %v", result, err)
@@ -51,13 +53,14 @@ func TestFilteredCatalogueSkipsOfficialProgramsAndFiltersKitsu(t *testing.T) {
 		query = req.URL.Query()
 		return http.StatusOK, `{"data":[],"meta":{"count":3}}`
 	}))
-	filter := catalog.Filter{Format: "tv", Genre: "slice-of-life", Year: 2020}
+	filter := catalog.Filter{Genre: "slice-of-life", Demographic: "seinen", Season: "spring", Year: 2020}
 	result, err := New(client).Catalog(t.Context(), "", filter, 1)
 	if err != nil || len(result.OfficialEntries) != 0 || result.Total != 3 {
 		t.Fatalf("filtered catalogue = %+v (%v)", result, err)
 	}
 	for key, want := range map[string]string{
-		"filter[subtype]": "TV", "filter[categories]": "slice-of-life", "filter[year]": "2020", "filter[status]": "current,finished",
+		"filter[categories]": "slice-of-life,seinen", "filter[season]": "spring", "filter[seasonYear]": "2020",
+		"filter[status]": "current,finished", "sort": "-startDate,popularityRank",
 	} {
 		if got := query.Get(key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)

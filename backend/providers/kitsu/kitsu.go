@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/adelylria/animenow/backend/catalog"
 	"github.com/adelylria/animenow/backend/providerhttp"
@@ -145,55 +144,6 @@ func pageParams(page int) (url.Values, error) {
 
 func animeURL(id string) string {
 	return kitsuBase + "/" + id + "?" + url.Values{"fields[anime]": {animeFields}}.Encode()
-}
-
-// subtype spells a catalog format the way Kitsu's filter expects it.
-func subtype(format string) string {
-	switch format {
-	case "tv", "ova", "ona":
-		return strings.ToUpper(format)
-	}
-	return format
-}
-
-func (s *Provider) Catalog(ctx context.Context, q string, filter catalog.Filter, page int) (catalog.CatalogPage, error) {
-	params, err := pageParams(page)
-	if err != nil || utf8.RuneCountInString(q) > 200 {
-		return catalog.CatalogPage{}, catalog.ErrInvalidInput
-	}
-	params.Set("fields[anime]", animeFields)
-	if query := strings.ToLower(strings.Join(strings.Fields(q), " ")); query != "" {
-		params.Set("filter[text]", query)
-	} else {
-		// Kitsu applies these release-date filters before paginating the catalog.
-		params.Set("filter[status]", "current,finished")
-		params.Set("sort", "-startDate,popularityRank")
-	}
-	if filter.Format != "" {
-		params.Set("filter[subtype]", subtype(filter.Format))
-	}
-	if filter.Genre != "" {
-		params.Set("filter[categories]", filter.Genre)
-	}
-	if filter.Year != 0 {
-		params.Set("filter[year]", strconv.Itoa(filter.Year))
-	}
-	var data kitsuPage[kitsuAnime]
-	if err := s.http.GetJSON(ctx, kitsuBase+"?"+params.Encode(), catalogTTL, &data); err != nil {
-		return catalog.CatalogPage{}, err
-	}
-	if data.Data == nil {
-		return catalog.CatalogPage{}, catalog.ErrUnavailable
-	}
-	result := catalog.CatalogPage{Entries: make([]catalog.Anime, 0, len(data.Data)), Page: page, Total: data.Meta.Count, HasNext: data.Links.Next != ""}
-	for _, resource := range data.Data {
-		if !catalog.ValidID(resource.ID) {
-			return catalog.CatalogPage{}, catalog.ErrUnavailable
-		}
-		result.Entries = append(result.Entries, resource.Attributes.anime(resource.ID, false))
-		s.rememberAnime(resource)
-	}
-	return result, nil
 }
 
 // The collection and detail requests use identical fieldsets. Opening a card

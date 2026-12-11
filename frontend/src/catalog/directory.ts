@@ -3,13 +3,14 @@ import { t } from '../shared/i18n'
 import { loadPublishedCounts } from './published-counts'
 import { getCatalog, pageSize, type CatalogPage } from './catalog'
 import { catalogFilters } from './filter-controls'
-import type { CatalogFilter } from './filters'
+import { narrows, sortName, type CatalogFilter } from './filters'
 import { readRoute, routeHash, type CatalogRoute } from './routes'
 import { renderResults, showStatus } from './views'
 
 function listHeading(route: CatalogRoute) {
   if (route.query) return t('Resultados de búsqueda', 'Resultats de la cerca')
-  return route.filter ? t('Resultados filtrados', 'Resultats filtrats') : t('Estrenos recientes', 'Estrenes recents')
+  if (narrows(route.filter)) return t('Resultados filtrados', 'Resultats filtrats')
+  return sortName(route.filter?.sort ?? '') || t('Estrenos recientes', 'Estrenes recents')
 }
 
 export function catalogDirectory(navigate: (restore?: boolean) => void, cancelRequest: () => void) {
@@ -59,7 +60,7 @@ export function catalogDirectory(navigate: (restore?: boolean) => void, cancelRe
   async function openList(route: CatalogRoute, signal: AbortSignal, restore: boolean) {
     document.title = t('Directorio de anime', 'Directori d’anime') + ' · animenow'
     search.value = route.query
-    showFilters(route.filter)
+    showFilters(route.filter, route.query.trim() !== '')
     byID('catalog-order').textContent = listHeading(route)
     clearResults()
     byID('catalog-count').textContent = route.query ? t('Buscando…', 'S’està cercant…') : t('Cargando catálogo…', 'S’està carregant el catàleg…')

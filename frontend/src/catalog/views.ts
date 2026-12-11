@@ -3,6 +3,7 @@ import { poster } from '../shared/poster'
 import { formatNumber, t } from '../shared/i18n'
 import { formatAndYear, pageSize, type Anime, type CatalogPage, type Synopsis } from './catalog'
 import { catalogCard, PublishedStatus } from './card'
+import { narrows } from './filters'
 import { routeHash, type CatalogRoute } from './routes'
 
 export function showStatus(title: string, label?: string, action?: () => void) {
@@ -71,7 +72,7 @@ interface EmptyActions {
 function showEmpty(route: CatalogRoute, actions: EmptyActions) {
   if (route.query) {
     showStatus(t('Sin resultados para «', 'Cap resultat per a «') + route.query + '»', t('Borrar búsqueda', 'Esborra la cerca'), actions.clearSearch)
-  } else if (route.filter) {
+  } else if (narrows(route.filter)) {
     showStatus(t('Ningún anime coincide con estos filtros.', 'Cap anime coincideix amb aquests filtres.'), t('Quitar filtros', 'Treu els filtres'), actions.clearFilters)
   } else {
     showStatus(t('No hay animes en esta página.', 'No hi ha animes en aquesta pàgina.'))

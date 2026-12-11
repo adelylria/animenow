@@ -33,9 +33,10 @@ func New(client *providerhttp.Client) *Service {
 
 // Catalog lists one page of the catalog. The broadcaster's own programs join
 // the first page unless filters narrow the list, since they carry no genres.
+// They stay apart from the list, so its order does not apply to them.
 func (s *Service) Catalog(ctx context.Context, query string, filter catalog.Filter, page int) (catalog.CatalogPage, error) {
 	var ids []string
-	if page == 1 && filter.IsZero() {
+	if page == 1 && !filter.Narrows() {
 		ids = trescat.OfficialIDs(query)
 	}
 	if len(ids) == 0 {
