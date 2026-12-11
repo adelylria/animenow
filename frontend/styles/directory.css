@@ -86,10 +86,17 @@
   border-radius: 1px;
 }
 
-/* The pickers wrap before they reach the illustration. */
-.catalog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; max-width: min(100%, 38rem); }
+/* Leave room for the longest filter label and the native dropdown arrow. */
+.catalog-filters {
+  display: grid;
+  width: min(100%, 38rem);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  align-items: center;
+  gap: .5rem .6rem;
+}
 .catalog-filter {
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   min-height: 2.4rem;
   padding: .35rem .7rem;
   border: 1px solid #6b5a4f;
@@ -101,7 +108,7 @@
   cursor: pointer;
 }
 .catalog-filter:hover { border-color: var(--accent); }
-.catalog-filters-clear { color: #ffcfb8; }
+.catalog-filters-clear { justify-self: start; color: #ffcfb8; }
 
 #official-catalog { margin-block: 1rem; }
 #official-catalog-title { margin-bottom: .85rem; }
