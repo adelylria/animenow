@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +19,32 @@ func TestMappingTimeoutIdentifiesWikidata(t *testing.T) {
 	writeCatalogError(res, errors.Join(wikidata.ErrLookup, catalog.ErrUnavailable, context.DeadlineExceeded))
 	if res.Code != http.StatusGatewayTimeout || !strings.Contains(res.Body.String(), "Wikidata") {
 		t.Errorf("mapping timeout: got %d %s", res.Code, res.Body)
+	}
+}
+
+// JKAnime's ranking with one series being watched.
+const (
+	rankingCover = "https://cdn.jkdesa.com/assets/images/animes/image/una-serie.jpg"
+	rankingPage  = `<div class="row page_mirando"><div class="anime__item">
+		<a href="/una-serie/"><div class="anime__item__pic" data-setbg="` + rankingCover + `"><span class="tags">14304 usuarios</span></div></a>
+		<h5><a href="/una-serie/">Una serie</a></h5></div></div>`
+)
+
+func TestPopularListsTheSeriesBeingWatched(t *testing.T) {
+	client, _ := fixtureClient(t, map[string]string{"GET jkanime.net/ranking": rankingPage})
+	var popular catalog.Ranking
+	readPublishedTestJSON(t, testAPIMux(client, nil), "/api/populares", &popular)
+	want := []catalog.RankedSeries{{Title: "Una serie", Slug: "una-serie", Cover: rankingCover, Watching: 14304}}
+	if !slices.Equal(popular.Entries, want) {
+		t.Errorf("popular: %+v", popular)
+	}
+
+	// A page JKAnime has changed reads as an unavailable source.
+	changed, _ := fixtureClient(t, map[string]string{"GET jkanime.net/ranking": "<html><title>Ranking</title></html>"})
+	res := httptest.NewRecorder()
+	testAPIMux(changed, nil).ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/populares", nil))
+	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), "no está disponible") {
+		t.Errorf("changed ranking: got %d %s", res.Code, res.Body)
 	}
 }
 

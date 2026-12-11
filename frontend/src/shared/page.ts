@@ -35,18 +35,24 @@ export function shortcutLink(label: string, hash: string) {
   return link
 }
 
-/** Fills the body with what read() returns. A failure keeps its reason on screen with a way to retry. */
+/**
+ * Fills the body with what read() returns. A failure keeps its reason on screen
+ * with a way to retry. A placeholder keeps the room of the result while it
+ * loads, so what follows does not move; the loading message is then only read out.
+ */
 export async function loadView<T>(body: HTMLElement, signal: AbortSignal, messages: LoadMessages,
-  read: () => Promise<T>, render: (result: T) => void) {
+  read: () => Promise<T>, render: (result: T) => void, placeholder?: () => HTMLElement) {
   const status = el('output', 'view-status page-status', messages.loading)
-  body.replaceChildren(status)
+  status.classList.toggle('visually-hidden', placeholder !== undefined)
+  body.replaceChildren(status, ...placeholder ? [placeholder()] : [])
   try {
     const result = await read()
     if (!signal.aborted) render(result)
   } catch (error) {
     if (signal.aborted) return
     status.textContent = error instanceof Error ? error.message : messages.failed
-    const retry = () => void loadView(body, signal, messages, read, render)
-    body.append(button(t('Reintentar', 'Torna-ho a provar'), retry, 'schedule-option page-retry'))
+    status.classList.remove('visually-hidden')
+    const retry = () => void loadView(body, signal, messages, read, render, placeholder)
+    body.replaceChildren(status, button(t('Reintentar', 'Torna-ho a provar'), retry, 'schedule-option page-retry'))
   }
 }

@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -55,6 +56,13 @@ func (r *Routes) SaveCaches(dir string) error {
 		r.Availability.SaveAvailability(filepath.Join(dir, availabilityFile)),
 		r.index.SaveCounts(filepath.Join(dir, publishedFile)),
 	)
+}
+
+// PrefetchHome starts reading the lists Inicio opens with, so the window finds
+// them ready. The reads stop with ctx.
+func (r *Routes) PrefetchHome(ctx context.Context) {
+	go func() { _, _ = r.directory.Programming(ctx) }()
+	go func() { _, _ = r.directory.Popular(ctx) }()
 }
 
 func (r *Routes) Register(mux *http.ServeMux, settings *preferences.Store, openURL func(string) error) {

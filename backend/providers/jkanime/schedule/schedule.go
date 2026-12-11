@@ -18,22 +18,6 @@ import (
 var categories = map[string]string{"animes": "anime", "donghuas": "donghua", "ovas": "ova"}
 var dayNames = []string{"lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"}
 
-func scheduleLink(link *html.Node) (slug, number string) {
-	if link == nil {
-		return "", ""
-	}
-	href := htmlnode.Attribute(link, "href")
-	path, ok := strings.CutPrefix(href, site.Origin)
-	if !ok {
-		path, ok = strings.CutPrefix(href, "/")
-	}
-	slug, number, isEpisode := strings.Cut(strings.TrimSuffix(path, "/"), "/")
-	if !ok || !catalog.ValidJKAnimeSlug(slug) || (isEpisode && !editions.ValidEpisode(number)) {
-		return "", ""
-	}
-	return slug, number
-}
-
 // Programming reads the recently published episodes in the three JKAnime tabs.
 func Programming(ctx context.Context, client *providerhttp.Client) (catalog.Programming, error) {
 	doc, err := client.GetHTML(ctx, site.Origin, 5*time.Minute)
@@ -63,7 +47,7 @@ func recentEpisodes(tab *html.Node, category string) []catalog.ScheduleEntry {
 		if link.Data != "a" {
 			continue
 		}
-		slug, episode := scheduleLink(link)
+		slug, episode := site.SeriesLink(link)
 		key := [2]string{slug, episode}
 		title := site.ElementText(site.FirstElement(link, "h5", "card-title"))
 		if category == "ova" {
@@ -115,7 +99,7 @@ func weeklyEntries(box *html.Node) []catalog.ScheduleEntry {
 		if card.Data != "div" || !htmlnode.HasClass(card, "img") {
 			continue
 		}
-		slug, number := scheduleLink(site.FirstElement(card, "a", "shadowTitle"))
+		slug, number := site.SeriesLink(site.FirstElement(card, "a", "shadowTitle"))
 		title := strings.TrimSpace(htmlnode.Attribute(card, "title"))
 		if slug == "" || title == "" || number != "" || seen[slug] {
 			continue

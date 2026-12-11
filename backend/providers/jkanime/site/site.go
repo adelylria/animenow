@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/adelylria/animenow/backend/catalog"
+	"github.com/adelylria/animenow/backend/editions"
 	"github.com/adelylria/animenow/backend/htmlnode"
 	"golang.org/x/net/html"
 )
@@ -36,6 +38,24 @@ func ElementText(n *html.Node) string {
 		return ""
 	}
 	return strings.Join(strings.Fields(htmlnode.TextContent(n)), " ")
+}
+
+// SeriesLink reads the series slug of a link to JKAnime, and the episode
+// number when the link opens an episode. A link elsewhere gives empty values.
+func SeriesLink(link *html.Node) (slug, number string) {
+	if link == nil {
+		return "", ""
+	}
+	href := htmlnode.Attribute(link, "href")
+	path, ok := strings.CutPrefix(href, Origin)
+	if !ok {
+		path, ok = strings.CutPrefix(href, "/")
+	}
+	slug, number, isEpisode := strings.Cut(strings.TrimSuffix(path, "/"), "/")
+	if !ok || !catalog.ValidJKAnimeSlug(slug) || (isEpisode && !editions.ValidEpisode(number)) {
+		return "", ""
+	}
+	return slug, number
 }
 
 // Poster reads a validated JKAnime poster URL from the given attribute.

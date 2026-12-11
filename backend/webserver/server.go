@@ -23,6 +23,7 @@ type Server struct {
 	http       *http.Server
 	cancel     context.CancelFunc
 	saveCounts func() error
+	prefetch   func()
 	database   *db.Service
 	closing    sync.Once
 	closeErr   error
@@ -37,6 +38,7 @@ func Start(assets fs.FS, openURL func(string) error, updates api.UpdateService) 
 	ctx, cancel := context.WithCancel(context.Background())
 	server := &Server{URL: "http://" + host, cancel: cancel}
 	routes := api.New(http.DefaultClient)
+	server.prefetch = func() { routes.PrefetchHome(ctx) }
 	if cacheDir, err := os.UserCacheDir(); err == nil {
 		counts := filepath.Join(cacheDir, "animenow")
 		routes.RestoreCaches(counts)
@@ -64,6 +66,12 @@ func Start(assets fs.FS, openURL func(string) error, updates api.UpdateService) 
 	}
 	go func() { _ = server.http.Serve(listener) }()
 	return server, nil
+}
+
+// PrefetchHome starts reading what Inicio opens with while the window loads.
+// The reads stop when the server closes.
+func (s *Server) PrefetchHome() {
+	s.prefetch()
 }
 
 // Close stops the server and keeps the counts for the next session. Only the

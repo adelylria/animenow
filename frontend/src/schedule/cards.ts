@@ -13,27 +13,51 @@ export interface ScheduleEntry {
   dateLabel?: string
 }
 
-function entryLink(entry: ScheduleEntry, weekly: boolean, followed: FollowedSeries) {
-  const link = el('a', 'schedule-card poster-card')
-  const number = !weekly && entry.episode && validEpisode(entry.episode) ? entry.episode : undefined
-  link.href = routeHash({ id: 'jk:' + entry.slug, query: '', page: 1,
-    watch: number ? { number, group: WatchGroup.Published } : undefined })
+/** What a series card shows: its poster with a label on it, its name and a line below. */
+export interface SeriesCard {
+  slug: string
+  title: string
+  cover?: string
+  /** The published episode the card opens. Without one it opens the series. */
+  watch?: string
+  /** The episode the follow marks compare with the last one watched. */
+  episode?: string
+  badge?: string
+  meta?: string
+  /** Names the card, so the focus can return to it. */
+  id: string
+}
+
+/** A poster card that opens a JKAnime series, or one of its episodes. Its classes start with its kind. */
+export function seriesCard(card: SeriesCard, followed: FollowedSeries, kind: 'schedule' | 'popular') {
+  const link = el('a', kind + '-card poster-card')
+  link.href = routeHash({ id: 'jk:' + card.slug, query: '', page: 1,
+    watch: card.watch ? { number: card.watch, group: WatchGroup.Published } : undefined })
   link.dataset.nav = ''
-  link.dataset.id = [entry.slug, entry.episode].join('/')
-  const frame = poster(entry.cover)
-  frame.classList.add('schedule-poster')
-  const marks = followMarks(followed, entry.slug, entry.episode)
+  link.dataset.id = card.id
+  const frame = poster(card.cover)
+  frame.classList.add(kind + '-poster')
+  const marks = followMarks(followed, card.slug, card.episode)
   if (marks) frame.append(marks)
-  if (entry.episode) {
-    const episode = el('span', 'schedule-episode', (weekly ? t('Último ep. ', 'Últim ep. ') : 'Ep. ') + entry.episode)
-    frame.append(episode)
-  }
-  link.append(frame, el('strong', 'schedule-name poster-title', entry.title))
-  if (entry.dateLabel || !weekly) link.append(el('span', 'schedule-date poster-meta', entry.dateLabel || t('Sin fecha publicada', 'Sense data publicada')))
-  link.title = number
-    ? t('Ver «', 'Mira «') + entry.title + t('», episodio ', '», episodi ') + number
-    : t('Ver la ficha de «', 'Consulta la fitxa de «') + entry.title + '»'
+  if (card.badge) frame.append(el('span', kind + '-badge', card.badge))
+  link.append(frame, el('strong', kind + '-name poster-title', card.title))
+  if (card.meta) link.append(el('span', kind + '-meta poster-meta', card.meta))
+  link.title = card.watch
+    ? t('Ver «', 'Mira «') + card.title + t('», episodio ', '», episodi ') + card.watch
+    : t('Ver la ficha de «', 'Consulta la fitxa de «') + card.title + '»'
   return link
+}
+
+function entryLink(entry: ScheduleEntry, weekly: boolean, followed: FollowedSeries) {
+  const episodeLabel = weekly ? t('Último ep. ', 'Últim ep. ') : 'Ep. '
+  const undated = weekly ? undefined : t('Sin fecha publicada', 'Sense data publicada')
+  return seriesCard({
+    slug: entry.slug, title: entry.title, cover: entry.cover, episode: entry.episode,
+    watch: !weekly && entry.episode && validEpisode(entry.episode) ? entry.episode : undefined,
+    badge: entry.episode ? episodeLabel + entry.episode : undefined,
+    meta: entry.dateLabel || undated,
+    id: [entry.slug, entry.episode].join('/'),
+  }, followed, 'schedule')
 }
 
 export function entryList(entries: ScheduleEntry[], followed: FollowedSeries, weekly = false) {

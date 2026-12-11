@@ -29,6 +29,9 @@ func registerCatalog(mux *http.ServeMux, service *directory.Service, remembered 
 	mux.HandleFunc("GET /api/horario", jsonPage(func(r *http.Request, _ int) (any, error) {
 		return service.WeeklySchedule(r.Context())
 	}))
+	mux.HandleFunc("GET /api/populares", jsonPage(func(r *http.Request, _ int) (any, error) {
+		return service.Popular(r.Context())
+	}))
 	mux.HandleFunc("GET /api/catalog", jsonPage(func(r *http.Request, page int) (any, error) {
 		q := r.URL.Query()
 		filter, err := catalog.ParseFilter(q.Get)

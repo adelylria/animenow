@@ -122,6 +122,7 @@ func run() error {
 	// tasks, so the server is also closed on return. It closes only once.
 	defer closeServer(server)
 	app.OnShutdown(func() { closeServer(server) })
+	server.PrefetchHome()
 	window.URL = server.URL
 	if runtime.GOOS == "windows" {
 		// Wails registers WebView2 document scripts when starting from HTML.
