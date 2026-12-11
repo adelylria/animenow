@@ -11,13 +11,18 @@ func TestJKPlayersStayInTheirEpisodeFrames(t *testing.T) {
 	const query = "?e=example.part&t=1234567890abcdef1234567890abcdef"
 	const desu = root + "um" + query + "&op=MQ=="
 	const magi = root + "umv" + query
+	const tengu = root + "tengu?u=MTIzX19jb3B5X19maW5pc2hlZA==&t=1234567890abcdef1234567890abcdef&op=MQ=="
 	for _, tc := range []struct {
 		provider, kind, url string
 		ok                  bool
 	}{
 		{"jkanime", "jk-desu", desu, true},
 		{"jkanime", "jk-magi", magi, true},
+		{"jkanime", "jk-tengu", tengu, true},
 		{"jkanime", "jk-desu", magi, false},
+		{"jkanime", "jk-tengu", desu, false},
+		{"jkanime", "iframe", tengu, false},
+		{"fansubscat", "jk-tengu", tengu, false},
 		{"jkanime", "jk-magi", root + "c1" + query, false},
 		{"jkanime", "external", magi, false},
 		{"fansubscat", "jk-desu", desu, false},

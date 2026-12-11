@@ -30,8 +30,6 @@ func playable(e editions.Edition) bool {
 	switch e.Host.Kind {
 	case "mega":
 		return megaFile.MatchString(e.Host.URL)
-	case "jk-desu", "jk-magi":
-		return e.Provider == string(providerJKAnime) && editions.JKPlayerURL(e.Host.Kind, e.Host.URL)
 	case "iframe":
 		return fansubsEmbed.MatchString(e.Host.URL)
 	case trescat.EmbedKind:
@@ -41,6 +39,7 @@ func playable(e editions.Edition) bool {
 	case "external":
 		return ExternalURL(e.Host.URL)
 	default:
-		return false
+		// JKPlayerURL accepts only the kinds of JKAnime's own players.
+		return e.Provider == string(providerJKAnime) && editions.JKPlayerURL(e.Host.Kind, e.Host.URL)
 	}
 }

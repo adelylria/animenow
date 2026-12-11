@@ -55,11 +55,33 @@ func loadDirectoryPage(ctx context.Context, client *providerhttp.Client, address
 	return directoryPage{}, providerhttp.ErrUnavailable
 }
 
+// quarter is one season of JKAnime's directory; season indexes seasons.
+type quarter struct{ year, season int }
+
+func (q quarter) add(n int) quarter {
+	index := q.year*len(seasons) + q.season + n
+	return quarter{year: index / len(seasons), season: index % len(seasons)}
+}
+
+// directoryQuarters lists the quarter of a premiere and, in its first or last
+// month, the adjacent quarter where JKAnime may list the series instead.
+func directoryQuarters(start time.Time) []quarter {
+	month := int(start.Month()) - 1
+	own := quarter{year: start.Year(), season: month / 3}
+	switch month % 3 {
+	case 0:
+		return []quarter{own, own.add(-1)}
+	case 2:
+		return []quarter{own, own.add(1)}
+	default:
+		return []quarter{own}
+	}
+}
+
 // A quarter is shared by all series that premiered in it. The published
 // directory narrows down the candidates; the anime page confirms the match.
-func directoryCandidate(ctx context.Context, client *providerhttp.Client, anime catalog.Anime, start time.Time, keys []string) (string, error) {
-	season := seasons[(start.Month()-1)/3]
-	params := url.Values{"fecha": {start.Format("2006")}, "temporada": {season}}
+func directoryCandidate(ctx context.Context, client *providerhttp.Client, anime catalog.Anime, q quarter, keys titleKeys) (string, error) {
+	params := url.Values{"fecha": {strconv.Itoa(q.year)}, "temporada": {seasons[q.season]}}
 	var entries []directoryEntry
 	for page := 1; page <= maxDirectoryPages; page++ {
 		if page > 1 {
@@ -78,40 +100,40 @@ func directoryCandidate(ctx context.Context, client *providerhttp.Client, anime 
 			break
 		}
 	}
-	return candidateFromDirectory(entries, anime, start.Format("2006"), keys), nil
+	return candidateFromDirectory(entries, anime, keys), nil
 }
 
-func candidateFromDirectory(entries []directoryEntry, anime catalog.Anime, year string, keys []string) string {
-	var primary, aliases, translated []string
+func candidateFromDirectory(entries []directoryEntry, anime catalog.Anime, keys titleKeys) string {
+	var found listingCandidates
+	var translated, similar []string
 	format := strings.ToLower(anime.Format)
 	for _, entry := range entries {
-		if !catalog.ValidJKAnimeSlug(entry.Slug) {
+		if !catalog.ValidJKAnimeSlug(entry.Slug) || !listedFormat(entry, anime, format, keys) {
 			continue
 		}
-		key := titleKey(entry.Title, year)
-		if key == "" {
-			continue
-		}
-		kind := strings.ToLower(entry.Format)
-		if !matchesFormat("tipo: "+kind, format) && !(kind == "ona" && key == keys[0] && singleEpisodeFilm(anime, format)) {
-			continue
-		}
+		evidence := keys.listingTier(entry.Title)
 		switch {
-		case key == keys[0]:
-			primary = appendSlug(primary, entry.Slug)
-		case slices.Contains(keys[1:], key):
-			aliases = appendSlug(aliases, entry.Slug)
+		case evidence != noTitle:
+			found.add(evidence, entry.Slug)
 		case sharesTitlePrefix(anime.Title, entry.Title):
 			translated = appendSlug(translated, entry.Slug)
+		case sharesMostWords(anime.Title, entry.Title):
+			similar = appendSlug(similar, entry.Slug)
 		}
 	}
-	if len(primary) > 0 {
-		return uniqueSlug(primary)
+	if found.evidence != noTitle {
+		return found.slug()
 	}
-	if len(aliases) > 0 {
-		return uniqueSlug(aliases)
+	if len(translated) > 0 {
+		return uniqueSlug(translated)
 	}
-	return uniqueSlug(translated)
+	return uniqueSlug(similar)
+}
+
+func listedFormat(entry directoryEntry, anime catalog.Anime, format string, keys titleKeys) bool {
+	kind := strings.ToLower(entry.Format)
+	return matchesFormat("tipo: "+kind, format) ||
+		kind == "ona" && singleEpisodeFilm(anime, format) && titleKey(entry.Title, keys.year) == keys.exact[0]
 }
 
 // A common franchise name can locate a translated title. The shared prefix
@@ -126,4 +148,32 @@ func sharesTitlePrefix(first, second string) bool {
 		return false
 	}
 	return len(strings.Join(left[:3], "")) >= 15 && slices.Equal(left[:3], right[:3])
+}
+
+// A respelled or retranslated title can still share most of its words, such
+// as "FX Fighter Kurumi-chan" and "FX Senshi Kurumi-chan". Like a shared
+// prefix, this only locates a page, never another season or part.
+func sharesMostWords(first, second string) bool {
+	a, b := titleWords(first), titleWords(second)
+	if !slices.Equal(numberedEdition.FindAllString(a, -1), numberedEdition.FindAllString(b, -1)) {
+		return false
+	}
+	left, right := distinctWords(a), distinctWords(b)
+	if len(left) < 3 || len(right) < 3 {
+		return false
+	}
+	shared := 0
+	for _, word := range left {
+		if slices.Contains(right, word) {
+			shared++
+		}
+	}
+	// At least three in five of all their distinct words.
+	return 5*shared >= 3*(len(left)+len(right)-shared)
+}
+
+func distinctWords(slug string) []string {
+	words := strings.Split(slug, "-")
+	slices.Sort(words)
+	return slices.Compact(words)
 }

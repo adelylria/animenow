@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/adelylria/animenow/backend/catalog"
 	"github.com/adelylria/animenow/backend/editions"
@@ -46,47 +47,70 @@ func Open(ctx context.Context, client *providerhttp.Client, anime catalog.Anime)
 }
 
 func openCatalogSeries(ctx context.Context, client *providerhttp.Client, anime catalog.Anime) (SeriesPage, error) {
-	slug := editions.Slug(anime.Title)
+	candidates := seriesCandidates(anime)
 	start, err := time.Parse(time.DateOnly, anime.StartDate)
-	if slug == "" || err != nil {
+	if len(candidates) == 0 || err != nil {
 		return SeriesPage{}, nil
 	}
-	year := start.Format("2006")
-	keys := animeTitleKeys(anime, year)
-	scheduled := scheduleCandidate(ctx, client, anime, keys, year)
-	verify := func(candidate string) (SeriesPage, error) {
-		return fetchMatchingSeries(ctx, client, candidate, anime, start, keys, candidate == scheduled)
+	lookup := &seriesLookup{client: client, anime: anime, start: start, keys: animeTitleKeys(anime, start.Format("2006"))}
+	scheduled := scheduleCandidate(ctx, client, anime, lookup.keys)
+	if series, done, err := lookup.verify(ctx, scheduled, candidates[0]); done {
+		return series, err
 	}
-	candidates := seriesCandidates(slug, anime)
-	hint := scheduled
-	var directoryErr error
-	if anime.Status == "finished" {
-		// Most finished titles still use the ordinary slug. Only unresolved
-		// titles need a shared directory lookup before trying other variants.
-		series, err := verify(slug)
-		if err != nil || series.Doc != nil {
-			return series, err
-		}
-		candidates = candidates[1:]
-		hint, directoryErr = directoryCandidate(ctx, client, anime, start, keys)
-		if errors.Is(directoryErr, providerhttp.ErrNotFound) {
-			directoryErr = nil
+	// Most titles still use the ordinary slug. The shared directory can list
+	// the others under a different name or in an adjacent season. Series that
+	// have not premiered have no episodes to match yet.
+	released := anime.Status == "finished" || anime.Status == "current"
+	if scheduled == "" && released {
+		for _, q := range directoryQuarters(start) {
+			if series, done, err := lookup.verify(ctx, lookup.directoryHint(ctx, q)); done {
+				return series, err
+			}
 		}
 	}
-	if hint != "" && hint != slug {
-		candidates = slices.DeleteFunc(candidates, func(value string) bool { return value == hint })
-		candidates = slices.Insert(candidates, 0, hint)
+	if series, done, err := lookup.verify(ctx, candidates[1:]...); done {
+		return series, err
 	}
-	for _, candidate := range candidates {
-		series, err := verify(candidate)
-		if err != nil || series.Doc != nil {
-			return series, err
-		}
-	}
-	return SeriesPage{}, directoryErr
+	return SeriesPage{}, lookup.directoryErr
 }
 
-func fetchMatchingSeries(ctx context.Context, client *providerhttp.Client, slug string, anime catalog.Anime, start time.Time, keys []string, fromSchedule bool) (SeriesPage, error) {
+// seriesLookup verifies the candidate slugs of one catalog entry and requests
+// each series page at most once.
+type seriesLookup struct {
+	client *providerhttp.Client
+	anime  catalog.Anime
+	start  time.Time
+	keys   titleKeys
+	tried  []string
+	// A failed directory request is reported only when no candidate matches.
+	directoryErr error
+}
+
+// verify returns the first candidate that matches. done reports whether the
+// lookup has a result: a matching series or an error.
+func (l *seriesLookup) verify(ctx context.Context, candidates ...string) (series SeriesPage, done bool, err error) {
+	for _, candidate := range candidates {
+		if candidate == "" || slices.Contains(l.tried, candidate) {
+			continue
+		}
+		l.tried = append(l.tried, candidate)
+		series, err = fetchMatchingSeries(ctx, l.client, candidate, l.anime, l.start, l.keys)
+		if err != nil || series.Doc != nil {
+			return series, true, err
+		}
+	}
+	return SeriesPage{}, false, nil
+}
+
+func (l *seriesLookup) directoryHint(ctx context.Context, q quarter) string {
+	hint, err := directoryCandidate(ctx, l.client, l.anime, q, l.keys)
+	if err != nil && !errors.Is(err, providerhttp.ErrNotFound) && l.directoryErr == nil {
+		l.directoryErr = err
+	}
+	return hint
+}
+
+func fetchMatchingSeries(ctx context.Context, client *providerhttp.Client, slug string, anime catalog.Anime, start time.Time, keys titleKeys) (SeriesPage, error) {
 	series, err := fetchSeries(ctx, client, slug)
 	if errors.Is(err, providerhttp.ErrNotFound) {
 		return SeriesPage{}, nil
@@ -94,23 +118,41 @@ func fetchMatchingSeries(ctx context.Context, client *providerhttp.Client, slug 
 	if err != nil {
 		return SeriesPage{}, err
 	}
-	if title := series.matchingTitle(anime, start, keys, fromSchedule); title != "" {
+	if title := series.matchingTitle(anime, start, keys); title != "" {
 		series.ExpectedTitle = title
 		return series, nil
 	}
 	return SeriesPage{}, nil
 }
 
-var titleApostrophes = strings.NewReplacer("'", "", "’", "", "ʼ", "")
+// Titles are compared without apostrophes or the Latin diacritics that either
+// catalog may omit.
+var titleMarks = strings.NewReplacer(
+	"'", "", "’", "", "ʼ", "", "×", " x ",
+	"á", "a", "à", "a", "â", "a", "ä", "a", "ã", "a", "ā", "a",
+	"é", "e", "è", "e", "ê", "e", "ë", "e", "ē", "e",
+	"í", "i", "ì", "i", "î", "i", "ï", "i", "ī", "i",
+	"ó", "o", "ò", "o", "ô", "o", "ö", "o", "õ", "o", "ō", "o",
+	"ú", "u", "ù", "u", "û", "u", "ü", "u", "ū", "u",
+	"ñ", "n", "ç", "c",
+)
 
 func matchSlug(title string) string {
-	return editions.Slug(titleApostrophes.Replace(title))
+	return editions.Slug(titleMarks.Replace(strings.ToLower(title)))
 }
 
-func seriesCandidates(slug string, anime catalog.Anime) []string {
+// seriesCandidates lists the slugs that JKAnime may derive from the title.
+// Its slugs are ASCII and usually drop apostrophes, so that spelling comes
+// first. The publisher also accepts accented addresses, but a page reached
+// that way would carry a slug that its episodes do not use.
+func seriesCandidates(anime catalog.Anime) []string {
+	slug := matchSlug(anime.Title)
+	if slug == "" {
+		return nil
+	}
 	candidates := []string{slug}
-	if compact := matchSlug(anime.Title); compact != slug {
-		candidates = append(candidates, compact)
+	if literal := editions.Slug(anime.Title); literal != slug && isASCII(literal) {
+		candidates = append(candidates, literal)
 	}
 	if strings.EqualFold(anime.Format, "tv") {
 		for _, candidate := range candidates {
@@ -123,6 +165,10 @@ func seriesCandidates(slug string, anime catalog.Anime) []string {
 	return candidates
 }
 
+func isASCII(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII })
+}
+
 func fetchSeries(ctx context.Context, client *providerhttp.Client, slug string) (SeriesPage, error) {
 	address := site.Origin + url.PathEscape(slug) + "/"
 	doc, err := client.GetHTML(ctx, address, 6*time.Hour)
@@ -132,29 +178,52 @@ func fetchSeries(ctx context.Context, client *providerhttp.Client, slug string) 
 var emission = regexp.MustCompile(`\b(\d{1,2}) de ([a-z]+) de (\d{4})\b`)
 var months = []string{"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"}
 
-func (s SeriesPage) matchingTitle(anime catalog.Anime, start time.Time, keys []string, fromSchedule bool) string {
-	title, corroborated := s.confirmedTitle(keys, start.Format("2006"))
-	if title == "" {
+// The title identifies the series and the premiere confirms it. The weaker
+// the title evidence, the closer the two catalogs must date the premiere.
+func (e titleEvidence) premiereWindow() time.Duration {
+	const day = 24 * time.Hour
+	switch e {
+	case sameTitle:
+		// Postponed broadcasts, early screenings and later releases abroad
+		// keep their title. Remakes and yearly sequels fall outside.
+		return 180 * day
+	case knownTitle:
+		// Streaming can precede the broadcast, and the publisher can date an
+		// airing series from the start of its season.
+		return 30 * day
+	default:
+		// Time zones can place one premiere on adjacent days.
+		return day
+	}
+}
+
+func (s SeriesPage) matchingTitle(anime catalog.Anime, start time.Time, keys titleKeys) string {
+	title, evidence := s.confirmedTitle(keys)
+	if evidence == noTitle {
 		return ""
 	}
 	format := strings.ToLower(anime.Format)
-	// JKAnime dates this TV premiere July 4; Kitsu dates it July 5 in Japan.
-	dragonBallPremiere := anime.ID == "10879" && keys[0] == "dragonballsuper" &&
-		format == "tv" && start.Format(time.DateOnly) == "2015-07-05"
-	checkSingleRelease := singleEpisodeFilm(anime, format) && titleKey(title, start.Format("2006")) == keys[0]
-	match := s.matchDetails(format, start, fromSchedule, corroborated, dragonBallPremiere)
-	if match.hasStart && match.hasFormat || checkSingleRelease && match.exactDate && match.streaming && match.singleEpisode {
+	match := s.matchDetails(format, start)
+	if match.hasFormat && match.dated && match.gap <= evidence.premiereWindow() &&
+		(evidence != partialTitle || match.sameCount(anime)) {
+		return title
+	}
+	if singleEpisodeFilm(anime, format) && titleKey(title, keys.year) == keys.exact[0] &&
+		match.dated && match.gap == 0 && match.streaming && match.singleEpisode {
 		return title
 	}
 	return ""
 }
 
 type seriesMatch struct {
-	hasStart, hasFormat                 bool
-	exactDate, streaming, singleEpisode bool
+	hasFormat, streaming, singleEpisode bool
+	// gap is the shortest distance between the two premieres, once dated.
+	dated    bool
+	gap      time.Duration
+	episodes int
 }
 
-func (s SeriesPage) matchDetails(format string, start time.Time, fromSchedule, corroborated, dragonBallPremiere bool) seriesMatch {
+func (s SeriesPage) matchDetails(format string, start time.Time) seriesMatch {
 	var match seriesMatch
 	for n := range s.Doc.Descendants() {
 		if n.Data != "li" {
@@ -166,15 +235,34 @@ func (s SeriesPage) matchDetails(format string, start time.Time, fromSchedule, c
 			match.streaming = match.streaming || publisherFormat(text) == "ona"
 		}
 		if strings.HasPrefix(text, "emitido:") {
-			date := premiereDate(text)
-			match.exactDate = match.exactDate || date.Equal(start)
-			match.hasStart = match.hasStart || matchesPremiere(date, start, fromSchedule, corroborated, dragonBallPremiere)
+			match.addPremiere(premiereDate(text), start)
 		}
 		if value, found := strings.CutPrefix(text, "episodios:"); found {
-			match.singleEpisode = match.singleEpisode || strings.TrimSpace(value) == "1"
+			match.addEpisodes(strings.TrimSpace(value))
 		}
 	}
 	return match
+}
+
+func (m *seriesMatch) addPremiere(date, start time.Time) {
+	if date.IsZero() {
+		return
+	}
+	if gap := date.Sub(start).Abs(); !m.dated || gap < m.gap {
+		m.dated, m.gap = true, gap
+	}
+}
+
+func (m *seriesMatch) addEpisodes(value string) {
+	m.singleEpisode = m.singleEpisode || value == "1"
+	if count, err := strconv.Atoi(value); err == nil && count > 0 && m.episodes == 0 {
+		m.episodes = count
+	}
+}
+
+// sameCount compares a finished series when both catalogs know its length.
+func (m seriesMatch) sameCount(anime catalog.Anime) bool {
+	return anime.Status != "finished" || anime.EpisodeCount <= 0 || m.episodes == 0 || m.episodes == anime.EpisodeCount
 }
 
 func singleEpisodeFilm(anime catalog.Anime, format string) bool {
@@ -182,33 +270,39 @@ func singleEpisodeFilm(anime catalog.Anime, format string) bool {
 	return anime.Status == "finished" && format == "movie" && anime.EpisodeCount == 1
 }
 
-func (s SeriesPage) confirmedTitle(keys []string, year string) (string, bool) {
+// confirmedTitle returns the publisher's title when the page names the
+// catalog entry, with the strength of that evidence.
+func (s SeriesPage) confirmedTitle(keys titleKeys) (string, titleEvidence) {
 	info := site.FirstElement(s.Doc, "div", "anime_info")
 	title := site.ElementText(site.FirstElement(info, "h3", ""))
-	primary := titleKey(title, year)
+	primary := titleKey(title, keys.year)
 	if primary == "" {
-		return "", false
+		return "", noTitle
 	}
-	primaryMatches := slices.Contains(keys, primary)
+	names := []string{title}
+	aliasKnown := false
 	for child := info.FirstChild; child != nil; child = child.NextSibling {
 		if child.Data != "span" {
 			continue
 		}
-		if key := titleKey(site.ElementText(child), year); key != "" && key != primary && slices.Contains(keys, key) {
-			return title, primaryMatches
-		}
+		alias := site.ElementText(child)
+		key := titleKey(alias, keys.year)
+		aliasKnown = aliasKnown || key != "" && key != primary && slices.Contains(keys.exact, key)
+		names = append(names, alias)
 	}
-	if primaryMatches {
-		return title, false
+	if evidence := keys.pageEvidence(primary, aliasKnown, names); evidence != noTitle {
+		return title, evidence
 	}
-	return "", false
+	return "", noTitle
 }
+
+// TV and streaming series, like OVAs and specials, are classified differently
+// by the two catalogs.
+var neighbourFormats = map[string]string{"tv": "ona", "ona": "tv", "ova": "special", "special": "ova"}
 
 func matchesFormat(text, format string) bool {
 	published := publisherFormat(text)
-	// TV and streaming can be classified differently by the two catalogs.
-	return published == format || strings.TrimSpace(strings.TrimPrefix(text, "tipo:")) == format ||
-		published == "ona" && format == "tv" || published == "tv" && format == "ona"
+	return published != "" && (published == format || published == neighbourFormats[format])
 }
 
 func publisherFormat(text string) string {
@@ -216,26 +310,13 @@ func publisherFormat(text string) string {
 	switch kind {
 	case "serie":
 		return "tv"
-	case "película":
+	case "pelicula", "película":
 		return "movie"
 	case "especial":
 		return "special"
 	default:
 		return kind
 	}
-}
-
-func matchesPremiere(date, start time.Time, fromSchedule, corroborated, dragonBallPremiere bool) bool {
-	if date.IsZero() {
-		return false
-	}
-	if date.Equal(start) || fromSchedule && date.Sub(start).Abs() == 24*time.Hour {
-		return true
-	}
-	// With two matching names and a timetable entry, allow a streaming
-	// premiere a week before the weekly TV broadcast.
-	return fromSchedule && corroborated && date.Equal(start.AddDate(0, 0, 7)) ||
-		dragonBallPremiere && date.Equal(start.AddDate(0, 0, -1))
 }
 
 func premiereDate(text string) time.Time {

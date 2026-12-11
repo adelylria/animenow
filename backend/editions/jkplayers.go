@@ -13,9 +13,24 @@ var (
 	frameAssignment = regexp.MustCompile(`(?m)^\s*video\[([0-9]{1,3})\]\s*=\s*'(<iframe\s+[^'\r\n]*></iframe>)'\s*;`)
 	playerQuery     = regexp.MustCompile(`^e=[a-zA-Z0-9._-]+&t=[a-fA-F0-9]{32}$`)
 	playerOption    = regexp.MustCompile(`^[a-zA-Z0-9+/]{1,126}={0,2}$`)
+	// Tengu names the prepared copy in Base64 instead of signing it.
+	tenguQuery = regexp.MustCompile(`^u=[a-zA-Z0-9+/]{1,300}={0,2}&t=[a-fA-F0-9]{32}&op=[a-zA-Z0-9+/]{1,126}={0,2}$`)
 )
 
-// JKPlayerURL accepts only the two first-party embeds that the episode selector
+// jkPlayerKinds maps the label of each first-party player control to its host kind.
+var jkPlayerKinds = map[string]string{"desu": "jk-desu", "magi": "jk-magi", "tengu": "jk-tengu"}
+
+// IsJKPlayer reports whether kind is one of JKAnime's first-party embeds.
+func IsJKPlayer(kind string) bool {
+	for _, known := range jkPlayerKinds {
+		if kind == known {
+			return true
+		}
+	}
+	return false
+}
+
+// JKPlayerURL accepts only the first-party embeds that the episode selector
 // publishes. Their opaque parameters are used verbatim and never sent elsewhere.
 func JKPlayerURL(kind, address string) bool {
 	if len(address) > 1300 {
@@ -30,6 +45,9 @@ func JKPlayerURL(kind, address string) bool {
 	case "jk-magi":
 		query, ok := strings.CutPrefix(address, prefix+"umv?")
 		return ok && playerQuery.MatchString(query)
+	case "jk-tengu":
+		query, ok := strings.CutPrefix(address, prefix+"tengu?")
+		return ok && tenguQuery.MatchString(query)
 	default:
 		return false
 	}
@@ -43,13 +61,8 @@ type jkPlayers struct {
 }
 
 func (p *jkPlayers) readControl(n *html.Node) {
-	var kind string
-	switch strings.ToLower(htmlnode.TextContent(n)) {
-	case "desu":
-		kind = "jk-desu"
-	case "magi":
-		kind = "jk-magi"
-	default:
+	kind := jkPlayerKinds[strings.ToLower(htmlnode.TextContent(n))]
+	if kind == "" {
 		return
 	}
 	idx := htmlnode.Attribute(n, "data-id")

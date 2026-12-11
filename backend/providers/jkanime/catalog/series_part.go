@@ -71,8 +71,9 @@ func (p seasonPart) open(ctx context.Context, client *providerhttp.Client) (Seri
 	if err != nil {
 		return SeriesPage{}, err
 	}
-	keys := []string{titleKey(p.slug, start.Format("2006"))}
-	title := series.matchingTitle(catalog.Anime{Format: p.format}, start, keys, false)
+	year := start.Format("2006")
+	keys := titleKeys{year: year, exact: []string{titleKey(p.slug, year)}}
+	title := series.matchingTitle(catalog.Anime{Format: p.format}, start, keys)
 	if title == "" {
 		return SeriesPage{}, nil
 	}

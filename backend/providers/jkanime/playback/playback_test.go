@@ -62,7 +62,8 @@ func TestLookupChecksTitleDateLanguageAndMEGA(t *testing.T) {
 			t.Fatalf("unexpected editions: count=%d, err=%v", len(entries), err)
 		}
 	}
-	anime.StartDate = "2017-09-10"
+	// The same title a year apart names another series.
+	anime.StartDate = "2018-10-03"
 	found, err := Lookup(t.Context(), client, anime, "1")
 	if err != nil || len(found) != 0 || calls != 6 {
 		t.Fatalf("mismatched series or repeated request: %d editions, %d calls, %v", len(found), calls, err)
@@ -119,7 +120,7 @@ func TestPublishedMatchesDemonCrestAcrossCatalogs(t *testing.T) {
 		text        string
 	}{
 		{name: "sequel", replacement: "Crest 2</h3>", text: "Crest</h3>"},
-		{name: "different-date", replacement: "07 de Noviembre", text: "06 de Noviembre"},
+		{name: "different-year", replacement: "06 de Noviembre de 2027", text: "06 de Noviembre de 2026"},
 		{name: "different-format", replacement: "Tipo: Película", text: "Tipo: ONA"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

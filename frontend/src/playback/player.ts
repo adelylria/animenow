@@ -1,6 +1,6 @@
 import { t } from '../shared/i18n'
 import { button, el } from '../shared/dom'
-import { Host, isOfficialEmbed, playerName, trackFor, trackName, type Edition } from './editions'
+import { Host, isJKPlayer, isOfficialEmbed, playerName, trackFor, trackName, type Edition } from './editions'
 import { watchJKAnime } from './jkanime-events'
 import { megaStream } from './mega'
 import type { PlayerEvents } from './progress'
@@ -29,7 +29,7 @@ export function playEdition(stage: HTMLElement, edition: Edition, options: Playe
       !document.activeElement?.closest('.watch-sources')) {
     stage.scrollIntoView({ block: 'end' })
   }
-  if (isOfficialEmbed(kind) || kind === Host.Embed || kind === Host.Desu || kind === Host.Magi) {
+  if (isOfficialEmbed(kind) || kind === Host.Embed || isJKPlayer(kind)) {
     playInFrame(screen, edition, title, signal, events)
   } else {
     playMega(screen, edition.host.url, title, signal, events)
@@ -79,7 +79,7 @@ function playInFrame(screen: HTMLElement, edition: Edition, title: string, signa
       screen.replaceChildren(notice)
     })
   }
-  if (kind === Host.Desu || kind === Host.Magi) watchJKAnime(frame, events, signal)
+  if (isJKPlayer(kind)) watchJKAnime(frame, events, signal)
   screen.append(frame)
 }
 

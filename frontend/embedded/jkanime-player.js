@@ -1,12 +1,14 @@
-// animenow adds this script to every document of its window. In the two
-// JKAnime players it reports the video's playback to the app and lets the app
-// move to a saved position. It never runs in any other page.
+// animenow adds this script to every document of its window. In JKAnime's own
+// players it reports the video's playback to the app and lets the app move to
+// a saved position. It never runs in any other page.
 function observeJKAnimeVideo(appOrigin) {
   if (location.origin !== 'https://jkanime.net' || Object.is(parent, globalThis) || parent !== top) return
 
   const videoSelector = {
     '/jkplayer/um': 'video.dplayer-video.dplayer-video-current',
     '/jkplayer/umv': 'video#video.video-js, #video.video-js video',
+    // Tengu plays in the same DPlayer as Desu once its copy is ready.
+    '/jkplayer/tengu': 'video.dplayer-video.dplayer-video-current',
   }[location.pathname]
   if (!videoSelector) return
 

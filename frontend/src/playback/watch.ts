@@ -11,7 +11,10 @@ export interface PlayerPreference {
   kind?: Host
 }
 
-const playerPriority: Host[] = [Host.Desu, Host.Magi, Host.Mega, Host.Embed, Host.YouTubeEmbed, Host.ThreeCatEmbed, Host.External]
+// Tengu follows JKAnime's other players: its copy can still be in a preparation queue.
+const playerPriority: Host[] = [
+  Host.Desu, Host.Magi, Host.Tengu, Host.Mega, Host.Embed, Host.YouTubeEmbed, Host.ThreeCatEmbed, Host.External,
+]
 
 function playerOrder(option: EpisodeOption, preference: PlayerPreference) {
   const { edition, source } = option

@@ -239,9 +239,7 @@ func (result Result) cacheTTL() time.Duration {
 	if len(result.Unavailable) != 0 {
 		return 15 * time.Second
 	}
-	if slices.ContainsFunc(result.Editions, func(e editions.Edition) bool {
-		return e.Host.Kind == "jk-desu" || e.Host.Kind == "jk-magi"
-	}) {
+	if slices.ContainsFunc(result.Editions, func(e editions.Edition) bool { return editions.IsJKPlayer(e.Host.Kind) }) {
 		// The embedded player addresses can rotate independently of the episode.
 		return time.Minute
 	}

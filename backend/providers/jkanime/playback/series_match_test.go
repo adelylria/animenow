@@ -144,26 +144,31 @@ func checkTranslatedScheduleMatch(t *testing.T, anime catalog.Anime, release, pr
 	}
 }
 
-func TestPublishedStreamingPremiereNeedsTwoMatchingTitles(t *testing.T) {
+func TestPublishedPremiereWindowFollowsTitleEvidence(t *testing.T) {
 	anime := catalog.Anime{ID: "41", Title: "La espada errante 2nd Season", AlternateTitles: []string{"The Wandering Blade Season 2"},
 		Format: "TV", StartDate: "2026-10-01", Status: "current"}
-	release := scheduledMatch{slug: "espada-errante-ii", title: "La espada errante II"}
+	own := scheduledMatch{slug: "espada-errante-ii", title: "La espada errante II"}
+	translated := scheduledMatch{slug: "wandering-blade-2", title: "The Wandering Blade Season 2"}
 	for _, tc := range []struct {
-		name, date, alias string
-		match             bool
+		name    string
+		release scheduledMatch
+		date    string
+		match   bool
 	}{
-		{"one week with two matching titles", "08 de Octubre de 2026", anime.AlternateTitles[0], true},
-		{"one week with a single matching title", "08 de Octubre de 2026", "", false},
-		{"larger date difference", "15 de Octubre de 2026", anime.AlternateTitles[0], false},
+		{"own title after a postponement", own, "29 de Enero de 2027", true},
+		{"own title a year later", own, "01 de Octubre de 2027", false},
+		{"alternate title a month later", translated, "31 de Octubre de 2026", true},
+		{"alternate title 31 days later", translated, "01 de Noviembre de 2026", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
+				release := tc.release
 				client := providerhttp.New(providertest.Client(func(r *http.Request) (int, string) {
 					switch r.URL.Path {
 					case "/horario/":
 						return http.StatusOK, matchSchedule(release)
 					case "/" + release.slug + "/":
-						return http.StatusOK, matchingSeriesPage(release, "42", tc.date, tc.alias)
+						return http.StatusOK, matchingSeriesPage(release, "42", tc.date, "")
 					case "/ajax/episodes/42/1":
 						return http.StatusOK, publishedMatchPage
 					default:

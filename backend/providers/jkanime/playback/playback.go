@@ -138,23 +138,50 @@ func verifyCopy(ctx context.Context, client *providerhttp.Client, host editions.
 	return string(prefix[4:8]) == "ftyp", nil
 }
 
-func hasPlayer(doc *html.Node, kind string) bool {
-	var dplayer, container bool
+// playerPage records what a first-party player page needs to show a video.
+type playerPage struct {
+	dplayer, loader, stage, configured, videoSource bool
+}
+
+func readPlayerPage(doc *html.Node) playerPage {
+	var page playerPage
 	for node := range doc.Descendants() {
 		switch node.Data {
 		case "div":
-			container = container || htmlnode.Attribute(node, "id") == "hlsload"
+			id := htmlnode.Attribute(node, "id")
+			page.loader = page.loader || id == "hlsload"
+			page.stage = page.stage || id == "mse"
 		case "script":
-			source := htmlnode.Attribute(node, "src")
-			dplayer = dplayer || strings.HasPrefix(source, "https://cdn.jkdesa.com/assets/dplayer-")
+			page.readScript(node)
 		case "source":
-			if kind == "jk-magi" && node.Parent != nil && node.Parent.Data == "video" &&
-				strings.HasPrefix(htmlnode.Attribute(node, "src"), "https://") {
-				return true
-			}
+			page.videoSource = page.videoSource || node.Parent != nil && node.Parent.Data == "video" &&
+				strings.HasPrefix(htmlnode.Attribute(node, "src"), "https://")
 		}
 	}
-	return kind == "jk-desu" && dplayer && container
+	return page
+}
+
+func (p *playerPage) readScript(node *html.Node) {
+	if source := htmlnode.Attribute(node, "src"); source != "" {
+		p.dplayer = p.dplayer || strings.HasPrefix(source, "https://cdn.jkdesa.com/assets/dplayer-")
+		return
+	}
+	p.configured = p.configured || strings.Contains(htmlnode.TextContent(node), "new DPlayer(")
+}
+
+func hasPlayer(doc *html.Node, kind string) bool {
+	page := readPlayerPage(doc)
+	switch kind {
+	case "jk-desu":
+		return page.dplayer && page.loader
+	case "jk-magi":
+		return page.videoSource
+	case "jk-tengu":
+		// Until JKAnime has prepared the video, Tengu shows only a queue notice.
+		return page.dplayer && page.stage && page.configured
+	default:
+		return false
+	}
 }
 
 // MEGA's shared-file key contains two halves whose XOR is the AES key for its

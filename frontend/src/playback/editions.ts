@@ -32,10 +32,25 @@ export const providers = Object.values(Provider)
 export const EpisodeGroup = { Subtitled: 'sub', Dubbed: 'dub' } as const
 export type EpisodeGroup = typeof EpisodeGroup[keyof typeof EpisodeGroup]
 export const Host = {
-  Desu: 'jk-desu', Magi: 'jk-magi', Mega: 'mega', Embed: 'iframe', External: 'external', ThreeCatEmbed: '3cat-embed',
-  YouTubeEmbed: 'youtube-embed',
+  Desu: 'jk-desu', Magi: 'jk-magi', Tengu: 'jk-tengu', Mega: 'mega', Embed: 'iframe', External: 'external',
+  ThreeCatEmbed: '3cat-embed', YouTubeEmbed: 'youtube-embed',
 } as const
 export type Host = typeof Host[keyof typeof Host]
+type JKPlayer = typeof Host.Desu | typeof Host.Magi | typeof Host.Tengu
+
+// JKAnime's own players and the only addresses the app embeds for each one.
+const jkPlayers: Record<JKPlayer, { name: string; url: RegExp }> = {
+  [Host.Desu]: { name: 'Desu', url: /^https:\/\/jkanime\.net\/jkplayer\/um\?e=[\w.-]+&t=[a-fA-F\d]{32}&op=[A-Za-z0-9+/]{1,126}={0,2}$/ },
+  [Host.Magi]: { name: 'Magi', url: /^https:\/\/jkanime\.net\/jkplayer\/umv\?e=[\w.-]+&t=[a-fA-F\d]{32}$/ },
+  [Host.Tengu]: {
+    name: 'Tengu',
+    url: /^https:\/\/jkanime\.net\/jkplayer\/tengu\?u=[A-Za-z0-9+/]{1,300}={0,2}&t=[a-fA-F\d]{32}&op=[A-Za-z0-9+/]{1,126}={0,2}$/,
+  },
+}
+
+export function isJKPlayer(kind?: Host): kind is JKPlayer {
+  return kind !== undefined && Object.hasOwn(jkPlayers, kind)
+}
 // Spanish is Spain's Castilian; JKAnime's Latin American dubs use es-419.
 export const Audio = { Japanese: 'ja', Spanish: 'es', Catalan: 'ca', LatinSpanish: 'es-419' } as const
 
@@ -103,22 +118,22 @@ export function providerFor(edition: ListedEdition) {
   return providers.find(id => id === edition.provider || sourceName(id) === edition.provider)
 }
 
-const playerNames: Partial<Record<Host, string>> = { [Host.Mega]: 'MEGA', [Host.Desu]: 'Desu', [Host.Magi]: 'Magi' }
-
 export function playerName(edition: ListedEdition) {
-  if (edition.host.kind === Host.ThreeCatEmbed) return sourceName(Provider.ThreeCat)
-  if (edition.host.kind === Host.YouTubeEmbed || youtubeVideoID(edition)) return 'YouTube'
-  if (edition.host.kind === Host.External) {
+  const kind = edition.host.kind
+  if (kind === Host.ThreeCatEmbed) return sourceName(Provider.ThreeCat)
+  if (kind === Host.YouTubeEmbed || youtubeVideoID(edition)) return 'YouTube'
+  if (kind === Host.External) {
     return providerFor(edition) === Provider.Pokemon ? 'YouTube' : sourceName(edition.provider)
   }
-  return playerNames[edition.host.kind] ?? t('Reproductor integrado', 'Reproductor integrat')
+  if (kind === Host.Mega) return 'MEGA'
+  return isJKPlayer(kind) ? jkPlayers[kind].name : t('Reproductor integrado', 'Reproductor integrat')
 }
 
 export function knownPlayer(edition: ListedEdition) {
   const kind = edition.host?.kind
   if (providerFor(edition) === Provider.ThreeCat || providerFor(edition) === Provider.Pokemon) return kind === Host.External
   return kind === Host.Mega || kind === Host.Embed || kind === Host.External ||
-    (edition.provider === Provider.JKAnime && (kind === Host.Desu || kind === Host.Magi))
+    (edition.provider === Provider.JKAnime && isJKPlayer(kind))
 }
 
 const threeCatPage = /^https:\/\/www\.3cat\.cat\/(?:3cat|tv3\/sx3)\/[a-z0-9-]+\/video\/([1-9]\d*)\/$/
@@ -137,7 +152,7 @@ export function isOfficialEmbed(kind?: Host) {
 
 /** Players that report their position, so the app can resume them. */
 export function reportsProgress(kind: Host) {
-  return kind === Host.Mega || kind === Host.YouTubeEmbed || kind === Host.Desu || kind === Host.Magi
+  return kind === Host.Mega || kind === Host.YouTubeEmbed || isJKPlayer(kind)
 }
 
 function youtubeVideoID(edition: ListedEdition) {
@@ -172,10 +187,9 @@ function canEmbedYouTube(edition: Edition) {
 
 export function canOpen(edition: Edition) {
   const host = edition.host
-  if (host?.kind === Host.Desu || host?.kind === Host.Magi) {
-    if (edition.provider !== Provider.JKAnime || typeof host.url !== 'string' || host.url.length > 1300) return false
-    if (host.kind === Host.Magi) return /^https:\/\/jkanime\.net\/jkplayer\/umv\?e=[\w.-]+&t=[a-fA-F\d]{32}$/.test(host.url)
-    return /^https:\/\/jkanime\.net\/jkplayer\/um\?e=[\w.-]+&t=[a-fA-F\d]{32}&op=[A-Za-z0-9+/]{1,126}={0,2}$/.test(host.url)
+  if (isJKPlayer(host?.kind)) {
+    return edition.provider === Provider.JKAnime && typeof host.url === 'string' && host.url.length <= 1300 &&
+      jkPlayers[host.kind].url.test(host.url)
   }
   if (host?.kind === Host.Mega) return /^https:\/\/mega\.nz\/(file|embed)\/[\w-]{8}#[\w-]{43}$/.test(host.url)
   if (host?.kind === Host.Embed) return /^https:\/\/anime\.fansubs\.cat\/embed\/[1-9]\d*\/?$/.test(host.url)

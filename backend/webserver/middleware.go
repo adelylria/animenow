@@ -7,7 +7,7 @@ import (
 
 const (
 	coverOrigin  = "https://media.kitsu.app https://media.kitsu.io https://cdn.jkdesa.com/assets/images/animes/video/image_thumb/ https://cdn.jkdesa.com/assets/images/animes/image/ https://img.3cat.cat/multimedia/"
-	frameSources = "https://anime.fansubs.cat https://jkanime.net/jkplayer/um https://jkanime.net/jkplayer/umv https://www.3cat.cat/video/embed/ https://www.youtube.com/embed/"
+	frameSources = "https://anime.fansubs.cat https://jkanime.net/jkplayer/um https://jkanime.net/jkplayer/umv https://jkanime.net/jkplayer/tengu https://www.3cat.cat/video/embed/ https://www.youtube.com/embed/"
 )
 
 func localRequests(next http.Handler, host, origin string) http.Handler {

@@ -43,13 +43,13 @@ function observe({ origin = publisher, pathname = '/jkplayer/umv', frame = 'dire
 
 const report = (type, time, duration = 1400) => [{ type: 'animenow:jk-' + type, time, duration }, appOrigin]
 
-test('only the two published players in direct child frames are observed', () => {
+test('only the published players in direct child frames are observed', () => {
   for (const options of [{ origin: 'https://other.example' }, { pathname: '/jkplayer/other' },
     { frame: 'top' }, { frame: 'nested' }]) {
     const { listeners, windowListeners } = observe(options)
     assert.equal(listeners.size + windowListeners.size, 0)
   }
-  for (const pathname of ['/jkplayer/um', '/jkplayer/umv']) {
+  for (const pathname of ['/jkplayer/um', '/jkplayer/umv', '/jkplayer/tengu']) {
     const { listeners } = observe({ pathname })
     assert.deepEqual([...listeners.keys()], mediaEvents)
     for (const type of mediaEvents) assert.ok(listeners.get(type).options.capture, type + ' must be observed while capturing')

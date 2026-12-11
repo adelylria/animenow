@@ -10,6 +10,7 @@ import (
 
 const embedRoot = "https://jkanime.net/jkplayer/"
 const testParams = "?e=a.b_C-D&t=0123456789abcdef0123456789abcdef"
+const tenguParams = "?u=MTIzX19jb3B5X19maW5pc2hlZA==&t=0123456789abcdef0123456789abcdef&op=MTIzNA=="
 
 func TestJKPlayerURL(t *testing.T) {
 	tests := []struct {
@@ -18,6 +19,13 @@ func TestJKPlayerURL(t *testing.T) {
 	}{
 		{"jk-magi", embedRoot + "umv" + testParams, true},
 		{"jk-desu", embedRoot + "um" + testParams + "&op=MTIzNA==", true},
+		{"jk-tengu", embedRoot + "tengu" + tenguParams, true},
+		{"jk-tengu", embedRoot + "tengu" + testParams + "&op=MTIzNA==", false},
+		{"jk-tengu", embedRoot + "um" + tenguParams, false},
+		{"jk-desu", embedRoot + "tengu" + tenguParams, false},
+		{"jk-tengu", embedRoot + "tengu" + strings.TrimSuffix(tenguParams, "&op=MTIzNA=="), false},
+		{"jk-tengu", embedRoot + "tengu" + tenguParams + "&u=extra", false},
+		{"jk-tengu", embedRoot + "tengu" + strings.Replace(tenguParams, "MTIz", "MT%49z", 1), false},
 		{"jk-desu", embedRoot + "umv" + testParams, false},
 		{"jk-magi", embedRoot + "um" + testParams + "&op=MTIzNA==", false},
 		{"jk-desu", embedRoot + "um" + testParams, false},
@@ -77,6 +85,22 @@ func TestPlayerControlsUseSelectedIndexAndLanguage(t *testing.T) {
 		if len(items) != 0 {
 			t.Errorf("offered players in unverified mode %q", mode)
 		}
+	}
+}
+
+func TestTenguControlPublishesItsFrame(t *testing.T) {
+	tengu := embedRoot + "tengu" + tenguParams
+	const page = `<div id="marcar_visto" data-anime="serie" data-numero="1" data-title="Serie"></div>
+<select id="deflang"><option value="1">Japones Sub. Español</option></select>
+<a id="btn-show-0" data-id="0" class="servers btn-show lg_1 mode_normal" href="#option0">Tengu</a>
+<script>video[0] = '<iframe class="player_conte" src="%s"></iframe>';</script>`
+	doc, err := html.Parse(strings.NewReader(fmt.Sprintf(page, tengu)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := JKEpisodeEditions(doc, "Serie", "serie", "1")
+	if err != nil || len(items) != 1 || items[0].Host.Kind != "jk-tengu" || items[0].Host.URL != tengu || !IsJKPlayer(items[0].Host.Kind) {
+		t.Fatalf("Tengu editions %+v, %v", items, err)
 	}
 }
 
