@@ -2,7 +2,9 @@
 package api
 
 import (
+	"errors"
 	"net/http"
+	"path/filepath"
 
 	"github.com/adelylria/animenow/backend/directory"
 	"github.com/adelylria/animenow/backend/episodeindex"
@@ -34,8 +36,29 @@ func New(httpClient *http.Client) *Routes {
 	}
 }
 
+// The files in the user's cache folder that keep counts between sessions.
+const (
+	availabilityFile = "episode-counts-v2.json"
+	publishedFile    = "published-counts-v1.json"
+)
+
+// RestoreCaches reads the counts SaveCaches kept in dir. It runs before the
+// server accepts requests.
+func (r *Routes) RestoreCaches(dir string) {
+	r.Availability.RestoreAvailability(filepath.Join(dir, availabilityFile))
+	r.index.RestoreCounts(filepath.Join(dir, publishedFile))
+}
+
+// SaveCaches keeps the counts in dir for the next session.
+func (r *Routes) SaveCaches(dir string) error {
+	return errors.Join(
+		r.Availability.SaveAvailability(filepath.Join(dir, availabilityFile)),
+		r.index.SaveCounts(filepath.Join(dir, publishedFile)),
+	)
+}
+
 func (r *Routes) Register(mux *http.ServeMux, settings *preferences.Store, openURL func(string) error) {
-	registerCatalog(mux, r.directory)
+	registerCatalog(mux, r.directory, r.index.Remembered)
 	registerPlayback(mux, r.playback, openURL)
 	registerPublished(mux, r.index)
 	scanner := r.Availability

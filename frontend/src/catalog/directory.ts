@@ -86,7 +86,7 @@ export function catalogDirectory(navigate: (restore?: boolean) => void, cancelRe
           search.focus()
         },
       })
-      loadPublishedCounts(cards, signal)
+      loadPublishedCounts(cards, signal, result.published)
       if (restore) focusView()
     } catch {
       if (signal.aborted) return

@@ -11,10 +11,18 @@ import (
 
 	"github.com/adelylria/animenow/backend/catalog"
 	"github.com/adelylria/animenow/backend/directory"
+	"github.com/adelylria/animenow/backend/episodeindex"
 	"github.com/adelylria/animenow/backend/providers/wikidata"
 )
 
-func registerCatalog(mux *http.ServeMux, service *directory.Service) {
+// catalogListing is a directory page with the published totals already known
+// for its cards, so they show before the publisher is asked again.
+type catalogListing struct {
+	catalog.CatalogPage
+	Published map[string]episodeindex.Count `json:"published,omitempty"`
+}
+
+func registerCatalog(mux *http.ServeMux, service *directory.Service, remembered func([]catalog.Anime) map[string]episodeindex.Count) {
 	mux.HandleFunc("GET /api/programacion", jsonPage(func(r *http.Request, _ int) (any, error) {
 		return service.Programming(r.Context())
 	}))
@@ -27,7 +35,11 @@ func registerCatalog(mux *http.ServeMux, service *directory.Service) {
 		if err != nil {
 			return nil, err
 		}
-		return service.Catalog(r.Context(), q.Get("q"), filter, page)
+		listing, err := service.Catalog(r.Context(), q.Get("q"), filter, page)
+		if err != nil {
+			return nil, err
+		}
+		return catalogListing{CatalogPage: listing, Published: remembered(listing.Entries)}, nil
 	}))
 	mux.HandleFunc("GET /api/anime/{id}", jsonPage(func(r *http.Request, _ int) (any, error) {
 		return service.Anime(r.Context(), r.PathValue("id"))

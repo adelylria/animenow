@@ -1,8 +1,6 @@
 package availability
 
 import (
-	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -19,18 +17,8 @@ type storedCount struct {
 // RestoreAvailability reads completed counts before the server starts accepting requests.
 // A missing, old or corrupt cache is equivalent to a cold start.
 func (s *Service) RestoreAvailability(path string) {
-	f, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	const maxSize = 128 << 10
-	data, err := io.ReadAll(io.LimitReader(f, maxSize+1))
-	if err != nil || len(data) > maxSize {
-		return
-	}
 	var rows map[string]storedCount
-	if json.Unmarshal(data, &rows) != nil {
+	if jsonfile.Read(path, 128<<10, &rows) != nil {
 		return
 	}
 	now := time.Now()

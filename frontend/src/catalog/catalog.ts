@@ -1,5 +1,6 @@
 import { getJSON } from '../shared/api'
 import { t } from '../shared/i18n'
+import type { PublishedCount } from './card'
 import { writeFilter, type CatalogFilter } from './filters'
 import { animePath } from './identity'
 
@@ -25,6 +26,8 @@ export interface CatalogPage {
   page: number
   total: number
   hasNext: boolean
+  /** The published episodes already known for the entries, by ID. */
+  published?: Record<string, PublishedCount>
 }
 
 export const pageSize = 20

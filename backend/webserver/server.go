@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/adelylria/animenow/backend/db"
@@ -23,6 +24,8 @@ type Server struct {
 	cancel     context.CancelFunc
 	saveCounts func() error
 	database   *db.Service
+	closing    sync.Once
+	closeErr   error
 }
 
 func Start(assets fs.FS, openURL func(string) error, updates api.UpdateService) (*Server, error) {
@@ -35,9 +38,9 @@ func Start(assets fs.FS, openURL func(string) error, updates api.UpdateService) 
 	server := &Server{URL: "http://" + host, cancel: cancel}
 	routes := api.New(http.DefaultClient)
 	if cacheDir, err := os.UserCacheDir(); err == nil {
-		counts := filepath.Join(cacheDir, "animenow", "episode-counts-v2.json")
-		routes.Availability.RestoreAvailability(counts)
-		server.saveCounts = func() error { return routes.Availability.SaveAvailability(counts) }
+		counts := filepath.Join(cacheDir, "animenow")
+		routes.RestoreCaches(counts)
+		server.saveCounts = func() error { return routes.SaveCaches(counts) }
 	}
 	configPath := ""
 	if dir, err := os.UserConfigDir(); err == nil {
@@ -63,7 +66,14 @@ func Start(assets fs.FS, openURL func(string) error, updates api.UpdateService) 
 	return server, nil
 }
 
+// Close stops the server and keeps the counts for the next session. Only the
+// first call does so; later calls report its result.
 func (s *Server) Close() error {
+	s.closing.Do(func() { s.closeErr = s.close() })
+	return s.closeErr
+}
+
+func (s *Server) close() error {
 	s.cancel()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

@@ -12,9 +12,14 @@ type cached[T any] struct {
 	written uint64
 }
 
-// Cache holds up to 128 results for their individual lifetimes.
-// Its zero value is empty and ready for use.
+// defaultLimit is the number of results a cache keeps unless it sets Limit.
+const defaultLimit = 128
+
+// Cache holds up to Limit results, 128 by default, for their individual
+// lifetimes. Its zero value is empty and ready for use.
 type Cache[T any] struct {
+	// Limit is set before the cache is first used.
+	Limit    int
 	mu       sync.Mutex
 	items    map[string]cached[T]
 	sequence uint64
@@ -41,11 +46,18 @@ func (c *Cache[T]) PutUntil(key string, value T, expires time.Time) {
 	if c.items == nil {
 		c.items = make(map[string]cached[T])
 	}
-	if _, exists := c.items[key]; !exists && len(c.items) >= 128 {
+	if _, exists := c.items[key]; !exists && len(c.items) >= c.limit() {
 		c.evict(time.Now())
 	}
 	c.sequence++
 	c.items[key] = cached[T]{value: value, expires: expires, written: c.sequence}
+}
+
+func (c *Cache[T]) limit() int {
+	if c.Limit > 0 {
+		return c.Limit
+	}
+	return defaultLimit
 }
 
 // Each visits live entries with the cache locked. The visitor must not call

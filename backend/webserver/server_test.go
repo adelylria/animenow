@@ -46,8 +46,11 @@ func TestStartServesCatalogIndependentlyOfPersonalLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := server.Close(); err != nil {
-			t.Error(err)
+		// The app closes the server from its shutdown task and after Run.
+		for range 2 {
+			if err := server.Close(); err != nil {
+				t.Error(err)
+			}
 		}
 	})
 	address, err := url.Parse(server.URL)

@@ -9,6 +9,8 @@ export const PublishedStatus = { Complete: 'complete', Unknown: 'unknown' } as c
 export interface PublishedCount {
   count: number
   status: typeof PublishedStatus[keyof typeof PublishedStatus]
+  /** A remembered count that is due to be read again. */
+  stale?: boolean
 }
 
 const dateOptions = { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' } as const

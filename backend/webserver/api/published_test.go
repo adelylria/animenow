@@ -6,7 +6,9 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -111,66 +113,122 @@ func publishedFixture(t *testing.T, path string) (int, string) {
 	}
 }
 
+// finishedSeriesFixtures lists two finished series that JKAnime files under
+// other slugs, found through its directory.
+func finishedSeriesFixtures() map[string]string {
+	return map[string]string{
+		"GET api.3cat.cat/v2/programestv/75816/": "",
+		"GET kitsu.app/api/edge/anime": `{"data":[
+			{"id":"51","attributes":{"canonicalTitle":"The Ashen Gear","titles":{"en_jp":"Hai no Haguruma"},
+				"startDate":"2024-04-04","subtype":"TV","status":"finished"}},
+			{"id":"52","attributes":{"canonicalTitle":"A Clock by the Sea","titles":{"en_jp":"Shiosai Dokei"},
+				"startDate":"2024-05-04","subtype":"TV","status":"finished"}}
+			],"meta":{"count":2}}`,
+		"GET jkanime.net/the-ashen-gear/":     "",
+		"GET jkanime.net/a-clock-by-the-sea/": "",
+		"GET jkanime.net/directorio?fecha=2024&temporada=primavera": `<script>
+			var animes = {"current_page":1,"last_page":1,"data":[
+				{"slug":"hai-no-haguruma-2024","title":"Hai no Haguruma","type":"TV","status":"finished"},
+				{"slug":"shiosai-dokei-tv","title":"Shiosai Dokei","type":"TV","status":"finished"}
+			]};
+		</script>`,
+		"GET jkanime.net/hai-no-haguruma-2024/": `<meta property="og:url" content="https://jkanime.net/hai-no-haguruma-2024/">
+			<div class="anime_info"><h3>Hai no Haguruma</h3><span>The Ashen Gear</span></div>
+			<li rel="tipo">Tipo: Serie</li><li>Emitido: 04 de Abril de 2024</li>
+			<meta name="csrf-token" content="public-form">
+			<a id="uep" href="https://jkanime.net/hai-no-haguruma-2024/26/"></a>
+			<script>const url='https://jkanime.net/ajax/episodes/91/'</script>`,
+		"GET jkanime.net/shiosai-dokei-tv/": `<meta property="og:url" content="https://jkanime.net/shiosai-dokei-tv/">
+			<div class="anime_info"><h3>Shiosai Dokei</h3><span>A Clock by the Sea</span></div>
+			<li rel="tipo">Tipo: Serie</li><li>Emitido: 04 de Mayo de 2024</li>
+			<meta name="csrf-token" content="public-form">
+			<script>const url='https://jkanime.net/ajax/episodes/92/'</script>`,
+		"POST jkanime.net/ajax/episodes/91/1": `{"current_page":1,"last_page":2,"per_page":16,"total":26,"data":[
+			{"id":101,"number":1},{"id":102,"number":2},{"id":103,"number":3},{"id":104,"number":4},
+			{"id":105,"number":5},{"id":106,"number":6},{"id":107,"number":7},{"id":108,"number":8},
+			{"id":109,"number":9},{"id":110,"number":10},{"id":111,"number":11},{"id":112,"number":12},
+			{"id":113,"number":13},{"id":114,"number":14},{"id":115,"number":15},{"id":116,"number":16}
+		]}`,
+		"POST jkanime.net/ajax/episodes/92/1": `{"current_page":1,"last_page":1,"per_page":16,"total":2,
+			"data":[{"id":201,"number":1},{"id":202,"number":2}]}`,
+	}
+}
+
+var finishedSeriesCounts = map[string]episodeindex.Count{
+	"51": {Count: 26, Status: episodeindex.Complete},
+	"52": {Count: 2, Status: episodeindex.Complete},
+}
+
 func TestCatalogPublishedAndDetailShareFinishedSeriesDirectory(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		fixtures := map[string]string{
-			"GET api.3cat.cat/v2/programestv/75816/": "",
-			"GET kitsu.app/api/edge/anime": `{"data":[
-				{"id":"51","attributes":{"canonicalTitle":"The Ashen Gear","titles":{"en_jp":"Hai no Haguruma"},
-					"startDate":"2024-04-04","subtype":"TV","status":"finished"}},
-				{"id":"52","attributes":{"canonicalTitle":"A Clock by the Sea","titles":{"en_jp":"Shiosai Dokei"},
-					"startDate":"2024-05-04","subtype":"TV","status":"finished"}}
-				],"meta":{"count":2}}`,
-			"GET jkanime.net/the-ashen-gear/":     "",
-			"GET jkanime.net/a-clock-by-the-sea/": "",
-			"GET jkanime.net/directorio?fecha=2024&temporada=primavera": `<script>
-				var animes = {"current_page":1,"last_page":1,"data":[
-					{"slug":"hai-no-haguruma-2024","title":"Hai no Haguruma","type":"TV","status":"finished"},
-					{"slug":"shiosai-dokei-tv","title":"Shiosai Dokei","type":"TV","status":"finished"}
-				]};
-			</script>`,
-			"GET jkanime.net/hai-no-haguruma-2024/": `<meta property="og:url" content="https://jkanime.net/hai-no-haguruma-2024/">
-				<div class="anime_info"><h3>Hai no Haguruma</h3><span>The Ashen Gear</span></div>
-				<li rel="tipo">Tipo: Serie</li><li>Emitido: 04 de Abril de 2024</li>
-				<meta name="csrf-token" content="public-form">
-				<a id="uep" href="https://jkanime.net/hai-no-haguruma-2024/26/"></a>
-				<script>const url='https://jkanime.net/ajax/episodes/91/'</script>`,
-			"GET jkanime.net/shiosai-dokei-tv/": `<meta property="og:url" content="https://jkanime.net/shiosai-dokei-tv/">
-				<div class="anime_info"><h3>Shiosai Dokei</h3><span>A Clock by the Sea</span></div>
-				<li rel="tipo">Tipo: Serie</li><li>Emitido: 04 de Mayo de 2024</li>
-				<meta name="csrf-token" content="public-form">
-				<script>const url='https://jkanime.net/ajax/episodes/92/'</script>`,
-			"POST jkanime.net/ajax/episodes/91/1": `{"current_page":1,"last_page":2,"per_page":16,"total":26,"data":[
-				{"id":101,"number":1},{"id":102,"number":2},{"id":103,"number":3},{"id":104,"number":4},
-				{"id":105,"number":5},{"id":106,"number":6},{"id":107,"number":7},{"id":108,"number":8},
-				{"id":109,"number":9},{"id":110,"number":10},{"id":111,"number":11},{"id":112,"number":12},
-				{"id":113,"number":13},{"id":114,"number":14},{"id":115,"number":15},{"id":116,"number":16}
-			]}`,
-			"POST jkanime.net/ajax/episodes/92/1": `{"current_page":1,"last_page":1,"per_page":16,"total":2,
-				"data":[{"id":201,"number":1},{"id":202,"number":2}]}`,
-		}
-		handler, assertTraffic := publishedTestHandler(t, fixtures)
-		var page catalog.CatalogPage
+		handler, assertTraffic := publishedTestHandler(t, finishedSeriesFixtures())
+		var page catalogListing
 		readPublishedTestJSON(t, handler, "/api/catalog", &page)
-		if len(page.Entries) != 2 {
+		if len(page.Entries) != 2 || page.Published != nil {
 			t.Fatalf("finished entries: %+v", page)
-		}
-		expected := map[string]episodeindex.Count{
-			"51": {Count: 26, Status: episodeindex.Complete},
-			"52": {Count: 2, Status: episodeindex.Complete},
 		}
 		for _, ids := range []string{"51,52", "52,51"} {
 			var rows map[string]episodeindex.Count
 			readPublishedTestJSON(t, handler, "/api/catalog/published?ids="+ids, &rows)
-			if !maps.Equal(rows, expected) {
-				t.Fatalf("published badges: %+v, want %+v", rows, expected)
+			if !maps.Equal(rows, finishedSeriesCounts) {
+				t.Fatalf("published badges: %+v, want %+v", rows, finishedSeriesCounts)
 			}
-			for id, badge := range expected {
+			for id, badge := range finishedSeriesCounts {
 				assertFirstPublishedIndex(t, handler, id, badge.Count)
 			}
 		}
+		readPublishedTestJSON(t, handler, "/api/catalog", &page)
+		if !maps.Equal(page.Published, finishedSeriesCounts) {
+			t.Errorf("the listing carries %+v, want %+v", page.Published, finishedSeriesCounts)
+		}
 		assertTraffic()
 	})
+}
+
+func TestCatalogListsTheCountsKeptFromTheLastSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, calls := fixtureClient(t, finishedSeriesFixtures())
+		dir := filepath.Join(t.TempDir(), "animenow")
+		first := New(client)
+		page, rows := readListingAndCounts(t, first)
+		if page.Published != nil || !maps.Equal(rows, finishedSeriesCounts) {
+			t.Fatalf("the first session lists %+v and counts %+v", page.Published, rows)
+		}
+		if err := first.SaveCaches(dir); err != nil {
+			t.Fatal(err)
+		}
+		asked := publisherCalls(calls())
+
+		next := New(client)
+		next.RestoreCaches(dir)
+		page, rows = readListingAndCounts(t, next)
+		if !maps.Equal(page.Published, finishedSeriesCounts) || !maps.Equal(rows, finishedSeriesCounts) {
+			t.Errorf("the next session lists %+v and counts %+v", page.Published, rows)
+		}
+		if publisherCalls(calls()) != asked {
+			t.Errorf("the next session asked JKAnime again for counts it kept")
+		}
+	})
+}
+
+// readListingAndCounts reads the directory and then its counts, as the app does.
+func readListingAndCounts(t *testing.T, routes *Routes) (page catalogListing, rows map[string]episodeindex.Count) {
+	t.Helper()
+	mux := routesMux(routes, nil)
+	readPublishedTestJSON(t, mux, "/api/catalog", &page)
+	readPublishedTestJSON(t, mux, "/api/catalog/published?ids=51,52", &rows)
+	return page, rows
+}
+
+// publisherCalls counts the requests made to JKAnime.
+func publisherCalls(calls map[string]int) int {
+	total := 0
+	for path, n := range calls {
+		if strings.Contains(path, " jkanime.net/") {
+			total += n
+		}
+	}
+	return total
 }
 
 func assertFirstPublishedIndex(t *testing.T, handler http.Handler, id string, count int) {
@@ -359,15 +417,31 @@ func assertPublishedChapterNumbers(t *testing.T, id string, chapters []jkplaybac
 
 func publishedTestHandler(t *testing.T, fixtures map[string]string) (http.Handler, func()) {
 	t.Helper()
+	client, calls := fixtureClient(t, fixtures)
+	return testAPIMux(client, nil), func() {
+		t.Helper()
+		made := calls()
+		for path := range fixtures {
+			if made[path] != 1 {
+				t.Errorf("upstream request %s made %d times, want one", path, made[path])
+			}
+		}
+	}
+}
+
+// fixtureClient answers upstream requests from fixtures keyed by method, host
+// and path, where an empty body is a 404. calls reports the requests so far.
+func fixtureClient(t *testing.T, fixtures map[string]string) (client *http.Client, calls func() map[string]int) {
+	t.Helper()
 	var mu sync.Mutex
-	calls := make(map[string]int)
-	client := providertest.Client(func(r *http.Request) (int, string) {
+	made := make(map[string]int)
+	client = providertest.Client(func(r *http.Request) (int, string) {
 		path := r.Method + " " + r.URL.Host + r.URL.Path
 		if r.URL.Path == "/directorio" {
 			path += "?" + r.URL.Query().Encode()
 		}
 		mu.Lock()
-		calls[path]++
+		made[path]++
 		mu.Unlock()
 		body, ok := fixtures[path]
 		if !ok {
@@ -378,15 +452,10 @@ func publishedTestHandler(t *testing.T, fixtures map[string]string) (http.Handle
 		}
 		return http.StatusOK, body
 	})
-	return testAPIMux(client, nil), func() {
-		t.Helper()
+	return client, func() map[string]int {
 		mu.Lock()
 		defer mu.Unlock()
-		for path := range fixtures {
-			if calls[path] != 1 {
-				t.Errorf("upstream request %s made %d times, want one", path, calls[path])
-			}
-		}
+		return maps.Clone(made)
 	}
 }
 

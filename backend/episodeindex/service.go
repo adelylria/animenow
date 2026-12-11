@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/adelylria/animenow/backend/cache"
 	"github.com/adelylria/animenow/backend/catalog"
 	"github.com/adelylria/animenow/backend/editions"
 	"github.com/adelylria/animenow/backend/providerhttp"
@@ -24,18 +26,22 @@ const (
 type Count struct {
 	Count  int    `json:"count"`
 	Status Status `json:"status"`
+	// Stale marks a remembered total that is due to be read again.
+	Stale bool `json:"stale,omitempty"`
 }
 
 type Service struct {
 	client *providerhttp.Client
 	anime  func(context.Context, string) (catalog.Anime, error)
+	counts cache.Cache[remembered]
 }
 
 func New(client *providerhttp.Client, anime func(context.Context, string) (catalog.Anime, error)) *Service {
-	return &Service{client: client, anime: anime}
+	return &Service{client: client, anime: anime, counts: cache.Cache[remembered]{Limit: rememberedLimit}}
 }
 
-// Count reads the first chapter index without opening any episode.
+// Count reads the first chapter index without opening any episode. A total
+// read recently enough is not read again.
 func (s *Service) Count(ctx context.Context, id string) (Count, error) {
 	if !catalog.ValidID(id) {
 		return Count{}, catalog.ErrInvalidInput
@@ -44,6 +50,11 @@ func (s *Service) Count(ctx context.Context, id string) (Count, error) {
 	if err != nil {
 		return Count{}, err
 	}
+	if known, ok := s.counts.Get(id); ok {
+		if count := known.count(anime.Status, time.Now()); !count.Stale {
+			return count, nil
+		}
+	}
 	summary, err := jkplayback.PublishedTotal(ctx, s.client, anime)
 	if err != nil {
 		return Count{}, err
@@ -51,6 +62,7 @@ func (s *Service) Count(ctx context.Context, id string) (Count, error) {
 	if !summary.IndexKnown && !summary.SeriesMissing {
 		return Count{Status: Unknown}, nil
 	}
+	s.remember(id, summary.Total)
 	return Count{Count: summary.Total, Status: Complete}, nil
 }
 

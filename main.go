@@ -118,11 +118,10 @@ func run() error {
 		app.Window.NewWithOptions(window)
 		return errors.Join(err, app.Run())
 	}
-	app.OnShutdown(func() {
-		if err := server.Close(); err != nil {
-			log.Print(err)
-		}
-	})
+	// On Windows, closing the last window ends Run without the shutdown
+	// tasks, so the server is also closed on return. It closes only once.
+	defer closeServer(server)
+	app.OnShutdown(func() { closeServer(server) })
 	window.URL = server.URL
 	if runtime.GOOS == "windows" {
 		// Wails registers WebView2 document scripts when starting from HTML.
@@ -136,6 +135,14 @@ func run() error {
 		bootstrapVideo(app, catalog, server.URL)
 	}
 	return app.Run()
+}
+
+// closeServer stops the server and keeps the counts for the next session. The
+// app is closing, so a failure is only logged.
+func closeServer(server *webserver.Server) {
+	if err := server.Close(); err != nil {
+		log.Print(err)
+	}
 }
 
 func bootstrapVideo(app *application.App, catalog *application.WebviewWindow, origin string) {
