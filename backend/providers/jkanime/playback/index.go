@@ -3,7 +3,6 @@ package playback
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	jkcatalog "github.com/adelylria/animenow/backend/providers/jkanime/catalog"
 )
 
-var indexRoute = regexp.MustCompile(`['"]https://jkanime\.net/ajax/episodes/([1-9][0-9]*)/['"]`)
 var imageName = regexp.MustCompile(`(?i)^[a-z0-9][a-z0-9_-]{0,150}\.(?:jpg|jpeg|webp|png)$`)
 
 type chapterRow struct {
@@ -56,54 +54,32 @@ type Chapter struct {
 }
 
 type chapterForm struct {
-	jkcatalog.SeriesPage
-	id, token, latest string
+	jkcatalog.Form
+	latest string
 }
 
-func readChapterForm(series jkcatalog.SeriesPage) (chapterForm, error) {
-	form := chapterForm{SeriesPage: series}
-	for node := range series.Doc.Descendants() {
-		switch {
-		case node.Data == "meta" && htmlnode.Attribute(node, "name") == "csrf-token":
-			form.token = htmlnode.Attribute(node, "content")
-		case node.Data == "script":
-			if m := indexRoute.FindStringSubmatch(htmlnode.TextContent(node)); m != nil {
-				form.id = m[1]
-			}
-		case node.Data == "a" && htmlnode.Attribute(node, "id") == "uep":
-			suffix, ok := strings.CutPrefix(htmlnode.Attribute(node, "href"), series.URL)
+// readChapterForm adds the newest chapter the page links to. A part of a
+// longer series has its own newest chapter.
+func readChapterForm(form jkcatalog.Form) chapterForm {
+	chapters := chapterForm{Form: form}
+	if form.Episodes.First > 0 {
+		return chapters
+	}
+	for node := range form.Doc.Descendants() {
+		if node.Data == "a" && htmlnode.Attribute(node, "id") == "uep" {
+			suffix, ok := strings.CutPrefix(htmlnode.Attribute(node, "href"), form.URL)
 			if number := strings.TrimSuffix(suffix, "/"); ok && editions.ValidEpisode(number) {
-				form.latest = number
+				chapters.latest = number
 			}
 		}
 	}
-	if form.id == "" || form.token == "" {
-		return form, providerhttp.ErrUnavailable
-	}
-	if series.Episodes.First > 0 {
-		form.latest = ""
-	}
-	return form, nil
+	return chapters
 }
 
 func withChapterForm[T any](ctx context.Context, client *providerhttp.Client, anime catalog.Anime, empty T, use func(chapterForm) (T, error)) (T, error) {
-	for range 2 {
-		series, err := jkcatalog.Open(ctx, client, anime)
-		if err != nil || series.Doc == nil {
-			return empty, err
-		}
-		form, err := readChapterForm(series)
-		if err != nil {
-			return empty, err
-		}
-		result, err := use(form)
-		if !errors.Is(err, providerhttp.ErrFormExpired) {
-			return result, err
-		}
-		// The provider expired the anonymous form; its cached series page was
-		// invalidated by the HTTP client. Obtain a fresh form exactly once.
-	}
-	return empty, providerhttp.ErrUnavailable
+	return jkcatalog.WithForm(ctx, client, anime, empty, func(form jkcatalog.Form) (T, error) {
+		return use(readChapterForm(form))
+	})
 }
 
 func (f chapterForm) page(ctx context.Context, client *providerhttp.Client, page int) (chapterIndex, error) {
@@ -115,7 +91,7 @@ func (f chapterForm) page(ctx context.Context, client *providerhttp.Client, page
 
 func (f chapterForm) rawPage(ctx context.Context, client *providerhttp.Client, page int) (chapterIndex, error) {
 	var data chapterIndex
-	if err := client.JKChapterIndex(ctx, f.URL, f.id, f.token, page, &data); err != nil {
+	if err := client.JKChapterIndex(ctx, f.URL, f.ID, f.Token, page, &data); err != nil {
 		return data, err
 	}
 	if data.Page != page || data.Last < 1 || data.Last > 100000 || len(data.Data) > 100 || data.Data == nil {
@@ -162,7 +138,7 @@ func Published(ctx context.Context, client *providerhttp.Client, anime catalog.A
 			return empty, catalog.ErrInvalidInput
 		}
 		result := IndexPage{
-			Page: page, Pages: data.Last, PageSize: data.PerPage, Total: *data.Total, PublisherID: form.id,
+			Page: page, Pages: data.Last, PageSize: data.PerPage, Total: *data.Total, PublisherID: form.ID,
 			Slug: form.Slug, Latest: form.latest, Episodes: []Chapter{}, Synopsis: form.Synopsis(),
 		}
 		if result.Total == 0 {
@@ -238,7 +214,7 @@ func (f chapterForm) find(ctx context.Context, client *providerhttp.Client, data
 		return candidate, found, nil
 	}
 	var rows []chapterRow
-	if err := client.JKChapterSearch(ctx, f.URL, f.id, f.token, number, &rows); err != nil {
+	if err := client.JKChapterSearch(ctx, f.URL, f.ID, f.Token, number, &rows); err != nil {
 		return 0, nil, err
 	}
 	if rows == nil {

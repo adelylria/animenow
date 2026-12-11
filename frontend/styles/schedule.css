@@ -51,7 +51,6 @@
 /* Inicio: Lo más visto first, the latest episodes below. */
 .home-section:first-child { padding-top: 0; }
 .popular-toggle { margin-top: 1.1rem; }
-.popular-placeholder .cover { opacity: .5; }
 .schedule-badge, .popular-badge {
   position: absolute;
   inset: auto auto .5rem .5rem;

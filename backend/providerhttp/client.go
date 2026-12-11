@@ -122,7 +122,9 @@ type requestFormat struct {
 	html    bool
 	prefix  bool
 	payload string // A provider's read-only POST.
-	referer string // JKAnime's public chapter form. Its token is not a cache key.
+	referer string // JKAnime's public read-only forms. Their token is not a cache key.
+	// An empty body is an empty JSON list.
+	emptyList bool
 }
 
 func (s *Client) fetch(ctx context.Context, address string, ttl time.Duration, format requestFormat) ([]byte, error) {
@@ -139,7 +141,7 @@ func (s *Client) fetch(ctx context.Context, address string, ttl time.Duration, f
 	} else if format.prefix {
 		key += "\x00prefix"
 	} else if format.referer != "" {
-		key += "\x00chapters"
+		key += "\x00form"
 	} else if format.payload != "" {
 		key += "\x00" + format.payload
 	}
@@ -352,6 +354,9 @@ func readProviderBody(r io.Reader, host string, format requestFormat) ([]byte, e
 	body, err := io.ReadAll(io.LimitReader(r, maxBodyBytes+1))
 	if err != nil {
 		return nil, transferError(host, err)
+	}
+	if format.emptyList && len(bytes.TrimSpace(body)) == 0 {
+		return []byte("[]"), nil
 	}
 	if len(body) > maxBodyBytes || (!format.html && !json.Valid(body)) {
 		return nil, fmt.Errorf("%w: respuesta incompleta de %s", ErrUnavailable, host)

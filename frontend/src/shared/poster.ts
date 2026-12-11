@@ -1,9 +1,11 @@
 import { el } from './dom'
 import { t } from './i18n'
 
-export function poster(address: string | undefined, alt = '', loading: HTMLImageElement['loading'] = 'lazy') {
+/** An image in the shape of a cover. missing names what shows when there is none. */
+export function poster(address: string | undefined, alt = '', loading: HTMLImageElement['loading'] = 'lazy',
+  missing = t('Sin portada', 'Sense portada')) {
   const frame = el('span', 'cover')
-  const fallback = el('span', 'cover-fallback', t('Sin portada', 'Sense portada'))
+  const fallback = el('span', 'cover-fallback', missing)
   if (!alt) fallback.setAttribute('aria-hidden', 'true')
   frame.append(fallback)
   if (!address) return frame

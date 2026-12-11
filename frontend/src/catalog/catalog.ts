@@ -54,11 +54,12 @@ export function formatName(format: string) {
   return label ? t(...label) : format
 }
 
-export function formatType(anime: Anime) {
+export function formatType(anime: Pick<Anime, 'format'>) {
   return formatName(anime.format)
 }
 
-export function formatAndYear(anime: Anime) {
+/** What an entry is and the year it premiered, as far as it says. */
+export function formatAndYear(anime: Pick<Anime, 'format' | 'startDate'>) {
   const year = /^\d{4}/.exec(anime.startDate)?.[0]
   return [formatType(anime), year].filter(Boolean).join(' · ')
 }

@@ -63,6 +63,15 @@ func registerCatalog(mux *http.ServeMux, service *directory.Service, remembered 
 	mux.HandleFunc("GET /api/anime/{id}/introduccion", jsonPage(func(r *http.Request, _ int) (any, error) {
 		return service.Introduction(r.Context(), r.PathValue("id"))
 	}))
+	mux.HandleFunc("GET /api/anime/{id}/relacionados", jsonPage(func(r *http.Request, _ int) (any, error) {
+		return service.Related(r.Context(), r.PathValue("id"))
+	}))
+	mux.HandleFunc("GET /api/anime/{id}/informacion", jsonPage(func(r *http.Request, _ int) (any, error) {
+		return service.Info(r.Context(), r.PathValue("id"))
+	}))
+	mux.HandleFunc("GET /api/anime/{id}/personajes", jsonPage(func(r *http.Request, _ int) (any, error) {
+		return service.Cast(r.Context(), r.PathValue("id"))
+	}))
 }
 
 func readCatalogIDs(q url.Values) ([]string, error) {

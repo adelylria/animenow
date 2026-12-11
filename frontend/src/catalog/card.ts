@@ -20,6 +20,12 @@ const statuses = new Map<string, [string, string]>([
   ['unreleased', ['Sin estrenar', 'Sense estrenar']], ['tba', ['Por anunciar', 'Per anunciar']],
 ])
 
+/** The airing status of a series in the interface language, when it is known. */
+export function statusName(status: string) {
+  const pair = statuses.get(status)
+  return pair ? t(...pair) : undefined
+}
+
 function cardMetadata(anime: Anime) {
   const meta = el('span', 'anime-format poster-meta', formatAndYear(anime))
   const date = new Date(anime.startDate + 'T00:00:00Z')
@@ -53,8 +59,7 @@ export function catalogCard(anime: Anime, route: CatalogRoute, index: number) {
   anchor.title = anime.title
   anchor.dataset.id = anime.id
   const cover = poster(anime.cover, '', index < 6 ? 'eager' : 'lazy')
-  const state = statuses.get(anime.status ?? '')
-  const stateLabel = state ? t(...state) : undefined
+  const stateLabel = statusName(anime.status ?? '')
   if (stateLabel) {
     const state = el('span', 'anime-status', stateLabel)
     state.dataset.status = anime.status

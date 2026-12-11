@@ -1,3 +1,5 @@
+import { relatedLink } from '../details/related'
+import { mountDetails, resetDetails } from '../details/view'
 import { mountGuides } from '../episodes/guides'
 import { mountFollow } from '../library/follow'
 import { seriesContext, type SeriesContext } from '../library/series'
@@ -22,6 +24,8 @@ interface OpenAnime {
   series: SeriesContext
   published: ReturnType<typeof episodeIndexSource>
   detailReady?: Promise<void>
+  /** Información, once its parts have loaded or failed. */
+  detailsReady?: Promise<void>
   preference: PlayerPreference
 }
 
@@ -39,7 +43,7 @@ function renderAnimePage(state: OpenAnime, anime: Anime, detailRoute: CatalogRou
   const indexOptions = { ...state.published, href }
   if (!watch) {
     document.title = anime.title + ' · animenow'
-    if (state.detailReady) return state.detailReady
+    if (state.detailReady) return
     renderDetail(anime)
     byID('episode-index').hidden = false
     const fromKitsu = /^[1-9]\d*$/.test(id)
@@ -49,9 +53,14 @@ function renderAnimePage(state: OpenAnime, anime: Anime, detailRoute: CatalogRou
     }
     state.detailReady = mountEpisodeIndex(byID('episode-index'), {
       ...indexOptions, initialEpisode, onSynopsis: fromKitsu ? renderSpanishSynopsis : undefined,
-      onSeries: series => void mountFollow(byID('detail-actions'), state.series, series, lifetime.signal),
+      onSeries: series => void mountFollow(byID('detail-follow'), state.series, series, lifetime.signal),
     }, lifetime.signal).ready
-    return state.detailReady
+    // 3Cat's programs have no publisher page and no related entries.
+    if (!isThreeCatID(id)) {
+      const fichaHref = (other: string) => routeHash({ ...detailRoute, id: other })
+      state.detailsReady = mountDetails(id, { format: anime.format, href: fichaHref }, lifetime.signal)
+    }
+    return
   }
   const index = mountEpisodeIndex(byID('watch-index'), { ...indexOptions, compact: true, current: watch.number }, signal)
   const countDown = mountNextEpisode(id, watch.number, href, signal)
@@ -60,20 +69,34 @@ function renderAnimePage(state: OpenAnime, anime: Anime, detailRoute: CatalogRou
   mountIndexedWatch(anime, watch.number, signal, state.preference, viewing, requestedGroup)
 }
 
+/** The link the viewer left the ficha from: an episode or a related entry. */
+function linkToRestore(state: Record<string, unknown> | null) {
+  if (typeof state?.focusEpisode === 'string') {
+    return [...document.querySelectorAll<HTMLAnchorElement>('#episode-index a')]
+      .find(link => link.hash === state.focusEpisode &&
+        (state.focusLatest === undefined || state.focusLatest === link.matches('.index-latest')))
+  }
+  return typeof state?.focusID === 'string' ? relatedLink(state.focusID) : undefined
+}
+
+/** What the way back to the ficha waits for, so it can focus the link the viewer left from. */
+function linkReady(state: OpenAnime, onDetail: boolean, initialEpisode?: string) {
+  if (initialEpisode) return state.detailReady
+  if (onDetail && typeof history.state?.focusID === 'string') return Promise.all([state.detailReady, state.detailsReady])
+}
+
 function restoreAnimeFocus(heading: HTMLElement, onDetail: boolean) {
   const state = history.state
-  const episode = onDetail && state?.focusEpisode ? [...document.querySelectorAll<HTMLAnchorElement>('#episode-index a')]
-    .find(link => link.hash === state.focusEpisode &&
-      (state.focusLatest === undefined || state.focusLatest === link.matches('.index-latest'))) : undefined
-  const target = episode ?? heading
+  const link = onDetail ? linkToRestore(state) : undefined
+  const target = link ?? heading
   target.focus({ preventScroll: true })
   scrollTo(0, state?.scroll ?? 0)
-  if (!episode) return
+  if (!link) return
   if (state.viewWidth !== innerWidth || state.viewHeight !== innerHeight) {
-    episode.scrollIntoView({ block: 'nearest' })
-  } else if (typeof state.episodeTop === 'number') {
-    // Other sources can add sections above the selected row while watching.
-    scrollBy(0, episode.getBoundingClientRect().top - state.episodeTop)
+    link.scrollIntoView({ block: 'nearest' })
+  } else if (typeof state.focusTop === 'number') {
+    // Other sources can add sections above the link while the viewer is away.
+    scrollBy(0, link.getBoundingClientRect().top - state.focusTop)
   }
 }
 
@@ -121,8 +144,9 @@ export function animeViews(fromCatalog: (id: string) => Anime | undefined, retry
       byID('episode-index').replaceChildren()
       byID('episode-index').hidden = true
       byID('detail-status').hidden = true
-      byID('detail-actions').replaceChildren()
-      byID('detail-actions').hidden = true
+      byID('detail-follow').replaceChildren()
+      byID('detail-follow').hidden = true
+      resetDetails()
       const guides = byID<HTMLDetailsElement>('episodes')
       guides.hidden = true
       guides.open = false
@@ -143,8 +167,8 @@ export function animeViews(fromCatalog: (id: string) => Anime | undefined, retry
       const anime = await state.data
       if (signal.aborted) return
       const initialEpisode = episodeToRestore(restore, watch)
-      const detailReady = renderAnimePage(state, anime, detailRoute, watch, signal, initialEpisode)
-      if (initialEpisode) await detailReady
+      renderAnimePage(state, anime, detailRoute, watch, signal, initialEpisode)
+      await linkReady(state, restore && !watch, initialEpisode)
     } catch {
       if (signal.aborted) return
       leave()

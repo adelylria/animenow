@@ -33,6 +33,7 @@
 
 /* A first-row grid shows as many cards as it has columns until it opens. */
 .first-row:not(.is-open) > li:nth-child(n + 7) { display: none; }
+.poster-placeholder .cover { opacity: .5; }
 
 @media (max-width: 1199px) {
   .poster-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }

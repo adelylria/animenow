@@ -76,7 +76,7 @@ func (s SeriesPage) Synopsis() *catalog.Introduction {
 func (s SeriesPage) metadata() (catalog.Anime, error) {
 	info := site.FirstElement(s.Doc, "div", "anime_info")
 	anime := catalog.Anime{
-		ID:          "jk:" + s.Slug,
+		ID:          catalog.JKAnimeID(s.Slug),
 		Title:       site.ElementText(site.FirstElement(info, "h3", "")),
 		Description: seriesDescription(info),
 		Cover:       site.Poster(openGraphTag(s.Doc, "og:image"), "content"),

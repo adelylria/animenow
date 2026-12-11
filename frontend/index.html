@@ -95,14 +95,29 @@
         <div class="detail-copy">
           <p id="anime-meta"></p>
           <h1 id="anime-title" tabindex="-1">Cargando ficha…</h1>
-          <div id="detail-actions" class="detail-actions" hidden></div>
+          <div id="detail-actions" class="detail-actions">
+            <div id="detail-follow" class="detail-follow" hidden></div>
+            <nav id="detail-seasons" class="detail-seasons" aria-label="Precuela y secuela" data-ca-label="Preqüela i seqüela" hidden></nav>
+          </div>
           <p id="anime-description"></p>
           <div id="intro-es" hidden></div>
           <output id="detail-status" class="view-status" hidden></output>
         </div>
       </article>
       <section id="episode-index" aria-label="Índice de episodios" data-ca-label="Índex d'episodis" hidden></section>
-      <details id="episodes" hidden>
+      <section id="detail-info" class="detail-section" aria-labelledby="detail-info-title" hidden>
+        <h2 id="detail-info-title" data-ca="Informació">Información</h2>
+        <div class="info-layout">
+          <div id="info-related" class="info-part" hidden></div>
+          <div id="info-facts" class="info-part" hidden></div>
+        </div>
+      </section>
+      <section id="detail-characters" class="detail-section" aria-labelledby="detail-characters-title" hidden>
+        <h2 id="detail-characters-title" data-ca="Personatges">Personajes</h2>
+        <div id="characters-body" class="characters-body"></div>
+        <dialog id="character-dialog" class="character-dialog" aria-labelledby="character-name"></dialog>
+      </section>
+      <details id="episodes" class="detail-section" hidden>
         <summary id="episode-guides-toggle"><span id="episodes-title" data-ca="Guies d'episodis">Guías de episodios</span></summary>
         <fieldset id="source-picker" class="control-group" aria-labelledby="episodes-title"></fieldset>
         <output id="source-status" class="view-status" hidden></output>

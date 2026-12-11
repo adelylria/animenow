@@ -1,0 +1,135 @@
+/* The links to the prequel and the sequel next to the title, and Información
+   and Personajes below the episode index. */
+.detail-actions:not(:has(> :not([hidden]))) { display: none; }
+.detail-follow { display: contents; }
+.detail-seasons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+  min-width: 0;
+}
+.season-link { color: #ffcfb8; font-weight: 650; }
+.season-relation { margin-inline-end: .35em; color: var(--muted); font-weight: 500; }
+
+.detail-section > h2 {
+  color: #fff1db;
+  font-size: clamp(1.45rem, 2.5vw, 2.1rem);
+  letter-spacing: -.045em;
+  line-height: 1.15;
+}
+
+.info-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: clamp(24px, 3.2vw, 52px);
+  margin-top: clamp(14px, 1.6vw, 20px);
+}
+.info-title {
+  margin: 0 0 12px;
+  color: #fff1db;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+.related-list, .fact-list { margin: 0; }
+.related-list dd, .fact-list dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+
+.related-list { display: grid; gap: 6px; }
+.related-list dt {
+  margin-top: 10px;
+  color: var(--accent);
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.related-list dt:first-child { margin-top: 0; }
+.related-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #1f1e1e;
+}
+.related-link:is(:hover, :focus-visible) { border-color: var(--accent); }
+.related-link:hover .related-title { color: var(--accent); }
+.related-title { min-width: 0; font-weight: 650; }
+.related-meta { color: var(--muted); font-size: .82rem; white-space: nowrap; }
+
+.fact-list {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px 20px;
+}
+.fact-list dt { color: var(--muted); font-size: .88rem; }
+
+.characters-body { margin-top: clamp(14px, 1.6vw, 20px); }
+.character-card {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+}
+button.character-card:is(:hover, :focus-visible) .poster-title { color: var(--accent); }
+button.character-card:is(:hover, :focus-visible) .cover::after { border: 2px solid var(--accent); }
+.character-toggle { margin-top: 1.1rem; }
+
+.character-dialog {
+  width: min(46rem, calc(100% - 2 * var(--gutter)));
+  max-height: calc(100% - 2 * var(--gutter));
+  padding: 0;
+  border: 1px solid #49403a;
+  border-radius: 14px;
+  background: linear-gradient(118deg, #332922 0%, #272321 31%, #222122 73%);
+  color: inherit;
+}
+.character-dialog::backdrop { background: #0b0a0ad0; }
+.character-sheet {
+  --sheet-padding: clamp(18px, 3vw, 32px);
+  display: grid;
+  grid-template-columns: minmax(6rem, 32%) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(16px, 3vw, 30px);
+  padding: var(--sheet-padding);
+}
+/* The portrait stays beside a long biography. */
+.character-sheet > .cover { position: sticky; top: var(--sheet-padding); }
+.character-name {
+  padding-inline-end: 2.6rem;
+  color: #fff2dd;
+  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.character-role { margin-top: 6px; color: var(--accent); font-size: .88rem; font-weight: 650; }
+.character-bio { margin-top: 14px; color: #ded7ce; line-height: 1.6; overflow-wrap: anywhere; }
+.character-bio p + p { margin-top: .45em; }
+.dialog-bar { position: sticky; top: 0; z-index: 1; height: 0; }
+.dialog-close {
+  position: absolute;
+  inset: 12px 12px auto auto;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #554b45;
+  border-radius: 50%;
+  background: #302b28;
+  color: #ffedd8;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.dialog-close:hover { border-color: var(--accent); }
+
+@media (max-width: 500px) {
+  .fact-list { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .fact-list dd + dt { margin-top: 10px; }
+  .character-sheet { grid-template-columns: minmax(0, 1fr); }
+  .character-sheet > .cover { position: relative; width: min(9rem, 50%); }
+}

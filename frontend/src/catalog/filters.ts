@@ -60,6 +60,22 @@ const seasons: Names = {
   winter: ['Invierno', 'Hivern'], spring: ['Primavera', 'Primavera'], summer: ['Verano', 'Estiu'], fall: ['Otoño', 'Tardor'],
 }
 
+// Genres a publisher lists that the directory does not offer.
+const otherGenres: Names = {
+  cars: ['Coches', 'Cotxes'], dementia: ['Demencia', 'Demència'], ecchi: ['Ecchi', 'Ecchi'], games: ['Juegos', 'Jocs'],
+  harem: ['Harem', 'Harem'], hentai: ['Hentai', 'Hentai'], police: ['Policíaco', 'Policíac'],
+  'shoujo-ai': ['Shoujo ai', 'Shoujo ai'], 'shounen-ai': ['Shounen ai', 'Shounen ai'], yaoi: ['Yaoi', 'Yaoi'], yuri: ['Yuri', 'Yuri'],
+}
+
+function nameIn(key: string, ...tables: Names[]) {
+  const table = tables.find(names => Object.hasOwn(names, key))
+  return table ? t(...table[key]) : undefined
+}
+
+/** The name of a genre or a demographic in the interface language, when it has one. */
+export const genreName = (key: string) => nameIn(key, genres, demographics, otherGenres)
+export const seasonName = (key: string) => nameIn(key, seasons)
+
 const firstYear = 1960
 
 function named(names: Names): Choice[] {

@@ -14,16 +14,16 @@ const primarySources: ProviderInfo[] = [
     name: 'Kitsu',
     url: 'https://kitsu.app/',
     description: [
-      'Búsqueda, títulos, portadas y fichas del directorio. También aporta su propia guía de episodios.',
-      'Cerca, títols, portades i fitxes del directori. També aporta la seva pròpia guia d’episodis.',
+      'Búsqueda, títulos, portadas y fichas del directorio, con sus temporadas y relacionados. También aporta su propia guía de episodios.',
+      'Cerca, títols, portades i fitxes del directori, amb les seves temporades i relacionats. També aporta la seva pròpia guia d’episodis.',
     ],
   },
   {
     name: 'JKAnime',
     url: 'https://jkanime.net/',
     description: [
-      'Programación, horario, capítulos y sinopsis en español. Ofrece los reproductores Desu, Magi y MEGA según el episodio.',
-      'Programació, horari, capítols i sinopsis en castellà. Ofereix els reproductors Desu, Magi i MEGA segons l’episodi.',
+      'Programación, horario, capítulos, sinopsis en español, datos de cada serie y sus personajes. Ofrece los reproductores Desu, Magi, Tengu y MEGA según el episodio.',
+      'Programació, horari, capítols, sinopsis en castellà, dades de cada sèrie i els seus personatges. Ofereix els reproductors Desu, Magi, Tengu i MEGA segons l’episodi.',
     ],
   },
 ]

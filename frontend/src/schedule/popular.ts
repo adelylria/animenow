@@ -1,5 +1,5 @@
 import type { FollowedSeries } from '../library/followed'
-import { button, el } from '../shared/dom'
+import { firstRowPlaceholder, mountFirstRow } from '../shared/first-row'
 import { formatNumber, t } from '../shared/i18n'
 import { seriesCard } from './cards'
 
@@ -24,39 +24,14 @@ function viewers(count: number) {
   return formatNumber(count) + t(' espectadores', ' espectadors')
 }
 
-/** The label of the button while the list shows only its first row. */
-function showAllLabel() {
-  return t('Ver todas', 'Mostra-les totes')
+/** How the ranking shows its first row and the button that opens it. */
+function rankingRow() {
+  return { className: 'popular-list', toggleClass: 'schedule-option popular-toggle', more: t('Ver todas', 'Mostra-les totes') }
 }
 
-/** A grid that shows its first row until it opens. */
-function rankingList(cards: HTMLElement[]) {
-  const list = el('ul', 'poster-grid first-row popular-list')
-  for (const card of cards) {
-    const item = el('li')
-    item.append(card)
-    list.append(item)
-  }
-  return list
-}
-
-/**
- * Empty posters while the ranking loads. They keep the room of the first row
- * and of the button below it, so the latest episodes do not move.
- */
+/** Keeps the room of the ranking while it loads, so the latest episodes do not move. */
 export function popularPlaceholder() {
-  const room = el('div')
-  room.setAttribute('aria-hidden', 'true')
-  const list = rankingList(Array.from({ length: rankingSize }, () => {
-    const card = el('span', 'poster-card popular-placeholder')
-    card.append(el('span', 'cover'), el('span', 'poster-title', ' '), el('span', 'poster-meta', ' '))
-    return card
-  }))
-  const toggle = el('button', 'schedule-option popular-toggle', showAllLabel())
-  toggle.type = 'button'
-  toggle.style.visibility = 'hidden'
-  room.append(list, toggle)
-  return room
+  return firstRowPlaceholder(rankingSize, rankingRow())
 }
 
 /**
@@ -70,29 +45,5 @@ export function renderPopular(root: HTMLElement, data: Popular, followed: Follow
     meta: entry.watching ? viewers(entry.watching) : undefined,
     id: 'popular/' + entry.slug,
   }, followed, 'popular'))
-  const list = rankingList(cards)
-  list.id = 'popular-list'
-  let open = history.state?.popularOpen === true
-  const toggle = button('', () => {
-    open = !open
-    history.replaceState({ ...history.state, popularOpen: open }, '')
-    show()
-  }, 'schedule-option popular-toggle')
-  toggle.setAttribute('aria-controls', list.id)
-
-  function show() {
-    list.classList.toggle('is-open', open)
-    toggle.setAttribute('aria-expanded', String(open))
-    toggle.textContent = open ? t('Ver menos', 'Mostra’n menys') : showAllLabel()
-  }
-
-  // The button only shows when the row leaves series out.
-  function fit() {
-    toggle.hidden = cards.length <= getComputedStyle(list).gridTemplateColumns.split(' ').length
-  }
-
-  show()
-  root.replaceChildren(list, toggle)
-  fit()
-  addEventListener('resize', fit, { signal })
+  mountFirstRow(root, cards, { ...rankingRow(), id: 'popular-list', stateKey: 'popularOpen' }, signal)
 }

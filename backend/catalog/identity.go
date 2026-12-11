@@ -12,9 +12,16 @@ func ValidJKAnimeSlug(slug string) bool {
 	return jkAnimeSlug.MatchString(slug)
 }
 
+const jkAnimePrefix = "jk:"
+
+// JKAnimeID is the ID of a publisher series, which JKAnimeSlug reads back.
+func JKAnimeID(slug string) string {
+	return jkAnimePrefix + slug
+}
+
 // JKAnimeSlug reads the series identity carried by a programming or schedule card.
 func JKAnimeSlug(id string) (string, bool) {
-	slug, ok := strings.CutPrefix(id, "jk:")
+	slug, ok := strings.CutPrefix(id, jkAnimePrefix)
 	if !ok || !ValidJKAnimeSlug(slug) {
 		return "", false
 	}

@@ -28,12 +28,14 @@ function isListSection(section: unknown): section is ListSection {
 
 function saveReturnPosition(link: HTMLAnchorElement) {
   const episodeLink = link.closest('#episode-index')
+  // The way back puts these links where they were, whatever loads above them.
+  const placed = link.closest('#episode-index, #info-related')
   const bounds = link.getBoundingClientRect()
   history.replaceState({
     ...history.state, scroll: scrollY, focusID: link.dataset.id,
     focusEpisode: episodeLink ? link.hash : undefined,
     focusLatest: episodeLink ? link.matches('.index-latest') : undefined,
-    episodeTop: episodeLink && bounds.bottom > 0 && bounds.top < innerHeight ? bounds.top : undefined,
+    focusTop: placed && bounds.bottom > 0 && bounds.top < innerHeight ? bounds.top : undefined,
     viewWidth: innerWidth, viewHeight: innerHeight,
   }, '')
 }

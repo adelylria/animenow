@@ -97,7 +97,8 @@
 .source-credit:not(:empty), #episode-credit:not(:empty) { margin-top: 9px; }
 .source-credit a, #episode-credit a { text-decoration: underline; text-underline-offset: .19em; }
 
-#episodes {
+/* The sections below the episode index: Información, Personajes and the guides. */
+.detail-section {
   margin-block-start: var(--section-gap);
   padding-block-start: var(--section-padding);
   border-block-start: 1px solid var(--line);
