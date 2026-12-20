@@ -176,3 +176,25 @@ func TestKitsuValidation(t *testing.T) {
 		t.Errorf("unexpected poster origin: %q", got)
 	}
 }
+
+func TestBucketPostersUseTheMediaHost(t *testing.T) {
+	const bucket = "https://kitsu-production-media.s3.us-west-002.backblazeb2.com"
+	signed := bucket + "/anime/poster_image/bb218dd0.jpg?X-Amz-Date=20261220T122707Z&X-Amz-Expires=900&X-Amz-Signature=7255"
+	poster := kitsuAnime{}
+	poster.PosterImage.Original = signed
+	// Newer entries only have the original size, so it serves the card too.
+	for _, detail := range []bool{false, true} {
+		if got := poster.anime("51234", detail).Cover; got != "https://media.kitsu.app/anime/poster_image/bb218dd0.jpg" {
+			t.Errorf("detail %v: got %q", detail, got)
+		}
+	}
+	rejected := []string{
+		"http://kitsu-production-media.s3.us-west-002.backblazeb2.com/anime/a.jpg",
+		"https://other-media.s3.us-west-002.backblazeb2.com/anime/a.jpg",
+		"https://kitsu-production-media.s3.us-west-002.backblazeb2.com.example.org/anime/a.jpg",
+		"https://user@kitsu-production-media.s3.us-west-002.backblazeb2.com/anime/a.jpg",
+	}
+	if got := coverURL(append(rejected, bucket+"/anime/b%20c.jpg")...); got != "https://media.kitsu.app/anime/b%20c.jpg" {
+		t.Errorf("unexpected poster: %q", got)
+	}
+}

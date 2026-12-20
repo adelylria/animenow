@@ -95,14 +95,28 @@ func (a kitsuAnime) alternateTitles(title string) []string {
 	return alternates
 }
 
+// coverURL returns the first poster served by Kitsu's media hosts. Kitsu keeps
+// newer posters in a Backblaze bucket and links them with an address signed
+// for 15 minutes. Its media host serves the same path unsigned, an address
+// that neither expires nor changes from one response to the next.
 func coverURL(urls ...string) string {
 	for _, value := range urls {
 		u, err := url.Parse(value)
-		if err == nil && u.User == nil && u.Scheme == "https" && (u.Host == "media.kitsu.app" || u.Host == "media.kitsu.io") {
+		if err != nil || u.User != nil || u.Scheme != "https" {
+			continue
+		}
+		if u.Host == "media.kitsu.app" || u.Host == "media.kitsu.io" {
 			return u.String()
+		}
+		if isKitsuBucket(u.Host) {
+			return (&url.URL{Scheme: "https", Host: "media.kitsu.app", Path: u.Path, RawPath: u.RawPath}).String()
 		}
 	}
 	return ""
+}
+
+func isKitsuBucket(host string) bool {
+	return strings.HasPrefix(host, "kitsu-production-media.s3.") && strings.HasSuffix(host, ".backblazeb2.com")
 }
 
 func (a kitsuAnime) anime(id string, detail bool) catalog.Anime {
