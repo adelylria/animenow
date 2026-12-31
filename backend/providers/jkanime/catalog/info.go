@@ -48,9 +48,11 @@ var titleLanguages = map[string]string{"ingles": "en", "japones": "ja", "espanol
 var relationKeys = map[string]string{
 	"precuela": catalog.Prequel, "secuela": catalog.Sequel, "adicional": catalog.SideStory,
 	"historia paralela": catalog.SideStory, "historia principal": catalog.ParentStory,
-	"resumen": catalog.Summary, "historia completa": catalog.FullStory,
+	"predecesor": catalog.ParentStory, "resumen": catalog.Summary,
+	"historia completa": catalog.FullStory, "version completa": catalog.FullStory,
 	"version alternativa": catalog.AlternativeVersion, "escenario alternativo": catalog.AlternativeSetting,
-	"spin-off": catalog.SpinOff, "spin off": catalog.SpinOff, "personaje incluido": catalog.SharedCharacters,
+	"spin-off": catalog.SpinOff, "spin off": catalog.SpinOff, "derivado": catalog.SpinOff,
+	"personaje incluido": catalog.SharedCharacters,
 }
 
 // "1 hr 45 min" and "24 min per ep" both give the length of an episode.
@@ -61,10 +63,11 @@ var relatedTitle = regexp.MustCompile(`^(.+?) *\(([^()]+)\)$`)
 
 type infoField func(info *catalog.SeriesInfo, item *html.Node, value string)
 
-// The facts of the information card, by the key of their label.
+// The facts of a series page, by the key of their label.
 var infoFields = map[string]infoField{
 	"generos": func(info *catalog.SeriesInfo, item *html.Node, _ string) { info.Genres = linkedGenres(item) },
-	"studios": func(info *catalog.SeriesInfo, item *html.Node, _ string) { info.Studios = linkTexts(item) },
+	"studios": readStudios,
+	"estudio": readStudios,
 	"temporada": func(info *catalog.SeriesInfo, _ *html.Node, value string) {
 		info.Season, info.Year = broadcastSeason(value)
 	},
@@ -84,21 +87,20 @@ var infoFields = map[string]infoField{
 	"puntuacion": func(info *catalog.SeriesInfo, _ *html.Node, value string) { info.Score = score(value) },
 }
 
-// Info reads the publisher's information card and alternative titles.
+// Info reads the publisher's facts and alternative titles.
 func (s SeriesPage) Info() catalog.SeriesInfo {
 	info := catalog.SeriesInfo{URL: s.URL}
-	for item := range s.Doc.Descendants() {
-		if item.Data != "li" {
-			continue
-		}
-		label := site.FirstElement(item, "span", "")
-		if read := infoFields[labelKey(site.ElementText(label))]; read != nil {
-			value, _ := strings.CutPrefix(site.ElementText(item), site.ElementText(label))
-			read(&info, item, strings.ToLower(strings.TrimSpace(value)))
+	for fact := range s.facts() {
+		if read := infoFields[fact.key]; read != nil {
+			read(&info, fact.item, fact.value)
 		}
 	}
 	info.Titles = s.alternateTitles()
 	return info
+}
+
+func readStudios(info *catalog.SeriesInfo, item *html.Node, _ string) {
+	info.Studios = linkTexts(item)
 }
 
 func linkTexts(item *html.Node) []string {
@@ -171,7 +173,7 @@ func (s SeriesPage) alternateTitles() []catalog.AlternateTitle {
 	if list == nil {
 		return nil
 	}
-	main := strings.ToLower(site.ElementText(site.FirstElement(site.FirstElement(s.Doc, "div", "anime_info"), "h3", "")))
+	main := strings.ToLower(s.title())
 	var titles []catalog.AlternateTitle
 	for node := list.FirstChild; node != nil; node = node.NextSibling {
 		if node.Type == html.ElementNode && node.Data == "b" {

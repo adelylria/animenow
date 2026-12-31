@@ -20,8 +20,8 @@ type publisherSeries struct {
 }
 
 func (p publisherSeries) page() string {
-	return fmt.Sprintf(`<div class="anime_info"><h3>%s</h3><span>%s</span></div>
-		<ul><li rel="tipo">Tipo: %s</li><li>Emitido: %s</li><li>Episodios: %s</li></ul>`,
+	return fmt.Sprintf(`<h1 class="anime-title">%s</h1><div class="anime-alt-title">%s</div>
+		<dl><dt>Tipo</dt><dd>%s</dd><dt>Emitido</dt><dd>%s</dd><dt>Episodios</dt><dd>%s</dd></dl>`,
 		p.title, p.alias, p.kind, p.premiere, p.episodes)
 }
 

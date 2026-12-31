@@ -51,8 +51,8 @@ func TestPopularListsTheSeriesBeingWatched(t *testing.T) {
 func TestScheduleSeriesRoutesUseOnePublisherIdentity(t *testing.T) {
 	const id = "jk%3Aother-title-s2"
 	const series = "https://jkanime.net/other-title-s2/"
-	const form = `<meta property="og:url" content="` + series + `"><div class="anime_info">
-		<h3>Un título distinto II</h3><p class="scroll">Segunda temporada.</p></div>
+	const form = `<meta property="og:url" content="` + series + `">
+		<h1 class="anime-title">Un título distinto II</h1><p class="anime-synopsis">Segunda temporada.</p>
 		<meta name="csrf-token" content="form"><script>const url='https://jkanime.net/ajax/episodes/42/'</script>`
 	const index = `{"current_page":1,"last_page":1,"per_page":16,"total":1,"data":[{"id":11,"number":2.5,"title":"Especial"}]}`
 	calls := make(map[string]int)

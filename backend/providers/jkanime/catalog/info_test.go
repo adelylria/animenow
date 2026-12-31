@@ -10,9 +10,37 @@ import (
 	"golang.org/x/net/html"
 )
 
-// seriesPage is a series page with the information card, the alternative
-// titles and the related entries as JKAnime lays them out.
-const seriesPage = `<div class="anime_info"><h3>Una serie 2</h3></div>
+// seriesPage is a series page with the banner, the facts, the alternative titles
+// and the related entries as JKAnime lays them out.
+const seriesPage = `<section class="anime-hero"><ol><li class="breadcrumb-item active">Una serie 2</li></ol>
+<h1 class="anime-title mb-1 tlimit" data-limit="2">Una serie 2</h1>
+<div class="anime-alt-title mb-3 tlimit" data-limit="1">US2</div>
+<p class="anime-synopsis mb-4" rel="sinopsis">
+ La historia<br>continúa.
+</p></section>
+<div class="anime-white anime_info d-bg"><strong class="d-lg-none tlimit">Una serie 2</strong>
+<span class="anime-score-value t-dark">8.55</span>
+<dl class="row anime-meta-list">
+<dt class="col-5">Tipo</dt> <dd class="col-7">Serie</dd>
+<dt class="col-5">Generos</dt> <dd class="col-7"><a href="https://jkanime.net/genero/militar/">Militar</a>,
+ <a href="https://jkanime.net/genero/fantasia/">Fantasia</a>,
+ <a href="https://jkanime.net/genero/latino/">Español Latino</a>,
+ <a href="https://jkanime.net/genero/nuevo/">Nuevo</a></dd>
+<dt class="col-5">Estudio</dt> <dd class="col-7"> <a href="https://jkanime.net/studio/858/">Wit Studio</a>
+ <a href="https://jkanime.net/studio/1/">Otro estudio</a></dd>
+<dt class="col-5">Año</dt> <dd class="col-7">2017</dd>
+<dt class="col-5">Temporada</dt> <dd class="col-7"><a href="https://jkanime.net/temporada/oto%C3%B1o-2017">Otoño 2017</a></dd>
+<dt class="col-5">Demografia</dt> <dd class="col-7"> <a href="https://jkanime.net/genero/shounen/">Shounen</a></dd>
+<dt class="col-5">Idiomas</dt> <dd class="col-7"> <a href="1">Japones</a>, </dd>
+<dt class="col-5">Episodios</dt> <dd class="col-7">12</dd>
+<dt class="col-5">Duracion</dt> <dd class="col-7">1 hr. 5 min.</dd>
+<dt class="col-5"> Emitido </dt> <dd class="col-7"> Sabado, 01 de Abril de 2017</dd>
+<dt class="col-5">Estado</dt> <dd class="col-7"><div class="enemision finished">Concluido</div></dd>
+</dl></div>` + seriesTabs
+
+// cardSeriesPage is the same series as JKAnime laid it out before December 2026.
+const cardSeriesPage = `<div class="anime_info"><h3>Una serie 2</h3><span>US2</span>
+<p class="scroll">La historia<br>continúa.</p></div>
 <div class="card mt-3 anime_data pc"><div class="card-bod"><ul>
 <li rel="tipo"><span>Tipo:</span> Serie</li>
 <li><span>Generos:</span> <a href="https://jkanime.net/genero/militar/">Militar</a>,
@@ -30,7 +58,9 @@ const seriesPage = `<div class="anime_info"><h3>Una serie 2</h3></div>
 <li><span> Emitido: </span> Sabado, 01 de Abril de 2017</li>
 <li><span>Estado:</span> <div class="enemision finished">Concluido</div></li>
 <li><span>Puntuación:</span> 8.55</li>
-</ul></div></div>
+</ul></div></div>` + seriesTabs
+
+const seriesTabs = `
 <div class="card anime_data mt-2"><div class="rounded bg-dark mt-2 altert alternativost">
 <h5 class="font-weight-bold">Titulos Alternativos </h5>
 <div id="c" class="related_div">
@@ -58,8 +88,16 @@ const seriesPage = `<div class="anime_info"><h3>Una serie 2</h3></div>
  <a href="https://example.org/fuera/">Fuera (Serie)</a> <br>
  <h5 id="aditional" class="font-weight-bold">Ruta nueva</h5>
  <a href="/una-serie-extra/">Una serie extra</a> <br>
+ <h5 id="aditional" class="font-weight-bold">Predecesor</h5>
+ <a href="https://jkanime.net/una-saga/">Una saga (Serie)</a> <br>
+ <h5 id="aditional" class="font-weight-bold">Derivado</h5>
+ <a href="https://jkanime.net/una-serie-chibi/">Una serie Chibi (ONA)</a> <br>
+ <h5 id="aditional" class="font-weight-bold">Version completa</h5>
  <a href="https://jkanime.net/una-serie/">Una serie (Serie)</a>
+ <a href="https://jkanime.net/una-serie-entera/">Una serie entera (Serie)</a>
 </div>`
+
+var seriesLayouts = map[string]string{"banner": seriesPage, "card": cardSeriesPage}
 
 func parsedSeries(t *testing.T, page string) SeriesPage {
 	t.Helper()
@@ -70,7 +108,7 @@ func parsedSeries(t *testing.T, page string) SeriesPage {
 	return SeriesPage{Doc: doc, URL: "https://jkanime.net/una-serie-2/", Slug: "una-serie-2"}
 }
 
-func TestInfoReadsTheInformationCard(t *testing.T) {
+func TestInfoReadsTheFactsInBothLayouts(t *testing.T) {
 	want := catalog.SeriesInfo{
 		Genres: []catalog.Genre{
 			{Key: "military", Name: "Militar"}, {Key: "fantasy", Name: "Fantasia"}, {Name: "Nuevo"},
@@ -83,8 +121,10 @@ func TestInfoReadsTheInformationCard(t *testing.T) {
 		},
 		URL: "https://jkanime.net/una-serie-2/",
 	}
-	if got := parsedSeries(t, seriesPage).Info(); !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v\nwant %+v", got, want)
+	for name, page := range seriesLayouts {
+		if got := parsedSeries(t, page).Info(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v\nwant %+v", name, got, want)
+		}
 	}
 	if got := parsedSeries(t, "<p>Sin ficha</p>").Info(); !reflect.DeepEqual(got, catalog.SeriesInfo{URL: want.URL}) {
 		t.Errorf("a page without a card: %+v", got)
@@ -108,6 +148,9 @@ func TestRelatedReadsEachEntryUnderItsRelation(t *testing.T) {
 		{Relation: catalog.Sequel, ID: "jk:una-serie-movie", Title: "Una serie Movie", Format: "movie"},
 		{Relation: catalog.SideStory, ID: "jk:una-serie-ova", Title: "Una serie: Especial", Format: "ova"},
 		{Relation: catalog.OtherRelation, ID: "jk:una-serie-extra", Title: "Una serie extra"},
+		{Relation: catalog.ParentStory, ID: "jk:una-saga", Title: "Una saga", Format: "tv"},
+		{Relation: catalog.SpinOff, ID: "jk:una-serie-chibi", Title: "Una serie Chibi", Format: "ona"},
+		{Relation: catalog.FullStory, ID: "jk:una-serie-entera", Title: "Una serie entera", Format: "tv"},
 	}
 	if got := parsedSeries(t, seriesPage).Related(); !slices.Equal(got, want) {
 		t.Errorf("got %+v", got)

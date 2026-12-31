@@ -14,7 +14,6 @@ import (
 
 	"github.com/adelylria/animenow/backend/catalog"
 	"github.com/adelylria/animenow/backend/editions"
-	"github.com/adelylria/animenow/backend/htmlnode"
 	"github.com/adelylria/animenow/backend/providerhttp"
 	"github.com/adelylria/animenow/backend/providers/jkanime/site"
 	"golang.org/x/net/html"
@@ -225,20 +224,15 @@ type seriesMatch struct {
 
 func (s SeriesPage) matchDetails(format string, start time.Time) seriesMatch {
 	var match seriesMatch
-	for n := range s.Doc.Descendants() {
-		if n.Data != "li" {
-			continue
-		}
-		text := strings.ToLower(htmlnode.TextContent(n))
-		if htmlnode.Attribute(n, "rel") == "tipo" {
-			match.hasFormat = match.hasFormat || matchesFormat(text, format)
-			match.streaming = match.streaming || publisherFormat(text) == "ona"
-		}
-		if strings.HasPrefix(text, "emitido:") {
-			match.addPremiere(premiereDate(text), start)
-		}
-		if value, found := strings.CutPrefix(text, "episodios:"); found {
-			match.addEpisodes(strings.TrimSpace(value))
+	for fact := range s.facts() {
+		switch fact.key {
+		case "tipo":
+			match.hasFormat = match.hasFormat || matchesFormat(fact.value, format)
+			match.streaming = match.streaming || publisherFormat(fact.value) == "ona"
+		case "emitido":
+			match.addPremiere(premiereDate(fact.value), start)
+		case "episodios":
+			match.addEpisodes(fact.value)
 		}
 	}
 	return match
@@ -273,19 +267,14 @@ func singleEpisodeFilm(anime catalog.Anime, format string) bool {
 // confirmedTitle returns the publisher's title when the page names the
 // catalog entry, with the strength of that evidence.
 func (s SeriesPage) confirmedTitle(keys titleKeys) (string, titleEvidence) {
-	info := site.FirstElement(s.Doc, "div", "anime_info")
-	title := site.ElementText(site.FirstElement(info, "h3", ""))
+	title := s.title()
 	primary := titleKey(title, keys.year)
 	if primary == "" {
 		return "", noTitle
 	}
 	names := []string{title}
 	aliasKnown := false
-	for child := info.FirstChild; child != nil; child = child.NextSibling {
-		if child.Data != "span" {
-			continue
-		}
-		alias := site.ElementText(child)
+	for _, alias := range s.aliases() {
 		key := titleKey(alias, keys.year)
 		aliasKnown = aliasKnown || key != "" && key != primary && slices.Contains(keys.exact, key)
 		names = append(names, alias)

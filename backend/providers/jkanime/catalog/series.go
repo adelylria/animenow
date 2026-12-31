@@ -48,25 +48,9 @@ func openGraphTag(doc *html.Node, property string) *html.Node {
 	return nil
 }
 
-func seriesDescription(info *html.Node) string {
-	paragraph := site.FirstElement(info, "p", "scroll")
-	if paragraph == nil {
-		return ""
-	}
-	var text strings.Builder
-	for node := range paragraph.Descendants() {
-		if node.Type == html.TextNode {
-			text.WriteString(node.Data)
-		} else if node.Data == "br" {
-			text.WriteByte(' ')
-		}
-	}
-	return strings.Join(strings.Fields(text.String()), " ")
-}
-
 // Synopsis returns the description on the matched publisher page.
 func (s SeriesPage) Synopsis() *catalog.Introduction {
-	text := seriesDescription(site.FirstElement(s.Doc, "div", "anime_info"))
+	text := s.description()
 	if text == "" {
 		return nil
 	}
@@ -74,26 +58,21 @@ func (s SeriesPage) Synopsis() *catalog.Introduction {
 }
 
 func (s SeriesPage) metadata() (catalog.Anime, error) {
-	info := site.FirstElement(s.Doc, "div", "anime_info")
 	anime := catalog.Anime{
 		ID:          catalog.JKAnimeID(s.Slug),
-		Title:       site.ElementText(site.FirstElement(info, "h3", "")),
-		Description: seriesDescription(info),
+		Title:       s.title(),
+		Description: s.description(),
 		Cover:       site.Poster(openGraphTag(s.Doc, "og:image"), "content"),
 	}
 	if anime.Title == "" {
 		return catalog.Anime{}, catalog.ErrUnavailable
 	}
-	for node := range s.Doc.Descendants() {
-		if node.Data != "li" {
-			continue
-		}
-		text := strings.ToLower(site.ElementText(node))
-		if htmlnode.Attribute(node, "rel") == "tipo" {
-			anime.Format = publisherFormat(text)
-		}
-		if strings.HasPrefix(text, "emitido:") {
-			if date := premiereDate(text); !date.IsZero() {
+	for fact := range s.facts() {
+		switch fact.key {
+		case "tipo":
+			anime.Format = publisherFormat(fact.value)
+		case "emitido":
+			if date := premiereDate(fact.value); !date.IsZero() {
 				anime.StartDate = date.Format(time.DateOnly)
 			}
 		}
